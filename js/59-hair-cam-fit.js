@@ -121,7 +121,8 @@ var HAIR_CAM_FIT = (function () {
   function median(a) { var b = Array.prototype.slice.call(a).map(Math.abs).sort(function (x, y) { return x - y; }); return b.length ? b[b.length >> 1] : 0; }
 
   /* ── 머리 대응점: 정면 머리 점 → 옆 사진 2D 탐색(큰 조각, 접평면으로 옮겨 그림) ── */
-  function matches(A, B, rawA, rawB, smpA, smpB, E, yTop, CY) {
+  function matches(A, B, rawA, rawB, smpA, smpB, E, yTop, CY, opt) {
+    var nMin = (opt && opt.nccMin) || F.nccMin, uq = (opt && opt.uniq) || 0, uniqDrop = 0;
     var out = { src: [], dst: [], y: [] }, rr = F.rr, n = (2 * rr + 1) * (2 * rr + 1);
     var stA = F.stepRaw / (rawA.ka * rawA.k), offs = [];
     for (var yy = -rr; yy <= rr; yy++) for (var xx = -rr; xx <= rr; xx++) offs.push([xx * stA, yy * stA]);
@@ -154,15 +155,19 @@ var HAIR_CAM_FIT = (function () {
         proj(B, cd[2] + ex + dt * bA[0], cd[3] + CY + ey + dt * bA[1], cd[4] + ez + dt * bA[2], yTop, CY, q); qB[2 * k] = q[0]; qB[2 * k + 1] = q[1];
       }
       var score = function (sx, sy) { var s2 = 0, s3 = 0, k2; for (k2 = 0; k2 < n; k2++) { var g2 = bil(rawB, qB[2 * k2] + sx, qB[2 * k2 + 1] + sy); if (g2 !== g2) return -2; b[k2] = g2; s2 += g2; } var m2 = s2 / n, dot = 0; for (k2 = 0; k2 < n; k2++) { var d2 = b[k2] - m2; dot += d2 * a[k2]; s3 += d2 * d2; } return s3 > 1e-6 ? dot / (na * Math.sqrt(s3)) : -2; };
-      var best = -2, bx = 0, by = 0, S = F.search, cs = F.coarse;
-      for (var sy0 = -S; sy0 <= S; sy0 += cs) for (var sx0 = -S; sx0 <= S; sx0 += cs) { var v = score(sx0, sy0); if (v > best) { best = v; bx = sx0; by = sy0; } }
+      var best = -2, bx = 0, by = 0, S = F.search, cs = F.coarse, grid = uq ? [] : null;
+      for (var sy0 = -S; sy0 <= S; sy0 += cs) for (var sx0 = -S; sx0 <= S; sx0 += cs) { var v = score(sx0, sy0); if (grid) grid.push([v, sx0, sy0]); if (v > best) { best = v; bx = sx0; by = sy0; } }
+      if (grid) {   // 두 번째 봉우리(최고점에서 한 칸 넘게 떨어진 곳)와 차가 uq 넘어야 — 반복 무늬 거름
+        var sec = -2; grid.forEach(function (g) { if ((Math.abs(g[1] - bx) > cs || Math.abs(g[2] - by) > cs) && g[0] > sec) sec = g[0]; });
+        if (best - sec < uq) { uniqDrop++; return; }
+      }
       var cx0 = bx, cy0 = by;
       for (var sy1 = cy0 - cs + 1; sy1 <= cy0 + cs - 1; sy1++) for (var sx1 = cx0 - cs + 1; sx1 <= cx0 + cs - 1; sx1++) { var v1 = score(sx1, sy1); if (v1 > best) { best = v1; bx = sx1; by = sy1; } }
-      if (best < F.nccMin || Math.abs(bx) >= S - 1 || Math.abs(by) >= S - 1) return;
+      if (best < nMin || Math.abs(bx) >= S - 1 || Math.abs(by) >= S - 1) return;
       var mid = (n - 1) >> 1;
       out.src.push([px, py]); out.dst.push([qB[2 * mid] + bx, qB[2 * mid + 1] + by]); out.y.push(cd[3] + CY);
     });
-    out.cand = cand.length;
+    out.cand = cand.length; out.uniqDrop = uniqDrop;
     return out;
   }
 
@@ -184,6 +189,179 @@ var HAIR_CAM_FIT = (function () {
     return p;
   }
 
+
+  /* ══ (2026-12-08f) 대응점 더하기 — 사용자: "점이 될만한 것들을 추가해야지 근본적으로는" ══════════════════════
+     머리 무늬(NCC) 하나만으로는 옆 사진 각도가 크거나 무늬가 반복되면 점이 안 모임(1740 웨이브 right 35개 → 2차 못 함).
+     같은 식(기준 사진 점 → 옆 사진 시선선 수직 어긋남)에 넣을 수 있는 2D 짝을 네 가지 더 모음:
+       ① pose  — PoseLandmarker 머리 점(코·눈·입·귀) · 얼굴 감지가 실패해도 대개 나옴 · 둘 다 보임 ≥ poseVis
+       ② crown — 머리 영역 꼭대기(정수리 꼭짓점) · yaw만 돌면 같은 3D 점 · 두 사진 피치가 작을 때만
+       ③ part  — 가르마(60 PART_LINE 판정을 사진마다) · 두 사진 다 "살이 보이는 갈림"일 때만
+       ④ clump — 컬 타래 조각 가운데(REGROW.clumpsFor) · 시선선 띠 안 후보가 하나뿐이고 폭이 비슷하고 서로 하나일 때만
+       ⑤ ncc2  — 무늬 점이 모자랄 때 문턱을 낮춰 한 번 더(nccMin2) · 두 번째 봉우리와 차 ≥ uniqMargin 인 것만
+     ①②는 점 수가 적어 무게(복제 수)를 줌 · 종류별 점 수·어긋남 전후·못 쓴 이유를 F.last[n].kinds / F.report()에 남김
+     끄기 HAIR_CAM_FIT.extra = false · 종류별 .use = { pose, crown, part, clump, ncc2 } */
+  F.extra = F.extra !== false;
+  F.use = Object.assign({ pose: true, crown: true, part: true, clump: true, ncc2: true }, F.use || {});
+  F.poseVis = 0.6; F.poseW = 6; F.crownW = 8; F.partW = 6; F.crownMaxPitch = 12;
+  F.clumpBandPx = 24; F.clumpWidRatio = 1.6; F.clumpMinArea = 30; F.nccMin2 = 0.6; F.uniqMargin = 0.08;
+  F.minTotal = 60; F.minAnchor = 4;
+
+  /* ① 포즈 점 — 사진(키우기 전 원본)마다 한 번 재서 사진과 묶어 둠. refine은 동기라 미리 재 둠(prefetch) */
+  var POSE_HEAD = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];   // 코·눈 6·귀 2·입 2 (어깨는 머리와 따로 돌아서 뺌)
+  F.pose = {};
+  function poseShot(angle) { try { return (typeof _sidePoseShot === 'function') ? _sidePoseShot(angle) : (state.shots && state.shots[angle]); } catch (e) { return state.shots && state.shots[angle]; } }
+  F.prefetchPose = async function (angles) {
+    angles = angles || ['front', 'left', 'right', 'back'];
+    try {
+      if (typeof ensurePoseLandmarker !== 'function') { F.pose._why = '포즈 모델 함수 없음'; return; }
+      await ensurePoseLandmarker();
+      if (typeof poseLandmarkerState === 'undefined' || poseLandmarkerState !== 'ready' || !posePoseLandmarker) { F.pose._why = '포즈 모델 준비 안 됨'; return; }
+      for (var i = 0; i < angles.length; i++) {
+        var a = angles[i], shot = poseShot(a); if (!shot) continue;
+        if (F.pose[a] && F.pose[a].shot === shot) continue;
+        var img = await new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = shot; });
+        if (!img) { F.pose[a] = { shot: shot, why: '사진 못 읽음' }; continue; }
+        var r = null; try { r = posePoseLandmarker.detect(img); } catch (e) { r = null; }
+        var lm = r && r.landmarks && r.landmarks[0];
+        F.pose[a] = lm ? { shot: shot, W: img.naturalWidth, H: img.naturalHeight, lm: lm.map(function (q) { return { x: q.x, y: q.y, v: typeof q.visibility === 'number' ? q.visibility : 1 }; }) }
+                       : { shot: shot, why: '사람을 못 찾음' };
+      }
+    } catch (e) { F.pose._why = '포즈 재기 실패: ' + (e && e.message); FALLBACK.err('59 포즈 점 재기', e); }
+  };
+  // 옆 사진 각도 재기(01 SIDE_POSE_YAW.measure)가 돌 때 네 장 모두 같이 재 둠 — 2차 맞춤 전에 준비되게
+  try {
+    if (typeof SIDE_POSE_YAW !== 'undefined' && SIDE_POSE_YAW.measure && !SIDE_POSE_YAW.measure._hcf) {
+      var _m = SIDE_POSE_YAW.measure;
+      SIDE_POSE_YAW.measure = function () { var r = _m.apply(this, arguments); try { F.prefetchPose(); } catch (e) { /* 무시 */ } return r; };
+      SIDE_POSE_YAW.measure._hcf = true;
+    }
+  } catch (e) { /* 무시 */ }
+  function posePx(angle) {   // → { pts: [[ix,iy] | null ×11], why }
+    var P = F.pose[angle];
+    if (!P || P.shot !== poseShot(angle)) return { why: P && P.why ? P.why : '아직 안 잼(다음 3D부터)' };
+    if (!P.lm) return { why: P.why || '없음' };
+    var rv = rawOf(angle); if (!rv) return { why: '원본 좌표 틀 없음' };
+    return { pts: POSE_HEAD.map(function (i) {
+      var q = P.lm[i]; if (!q || q.v < F.poseVis) return null;
+      return [(q.x * P.W - rv.ox) / rv.ka, (q.y * P.H - rv.oy) / rv.ka];   // 원본 px = ox + 분석 px × ka
+    }) };
+  }
+  function pairPose(a, b, K) {
+    var A = posePx(a), B = posePx(b);
+    if (!A.pts || !B.pts) { K.why.push('pose: ' + (!A.pts ? a + ' ' + A.why : b + ' ' + B.why)); return; }
+    var m = 0;
+    for (var i = 0; i < A.pts.length; i++) if (A.pts[i] && B.pts[i]) { K.add('pose', A.pts[i], B.pts[i], F.poseW); m++; }
+    if (!m) K.why.push('pose: 두 사진에서 같이 보이는 머리 점 없음(보임 ≥ ' + F.poseVis + ')');
+  }
+
+  /* ② 정수리 꼭짓점 — 머리 영역 가장 위 두 줄의 가운데 */
+  function crownPx(smp, iw, ih) {
+    var step = 2, top = -1, xs = [];
+    for (var y = 0; y < ih && top < 0; y += step) for (var x = 0; x < iw; x += step) if (smp.at(x, y) > 0) { top = y; break; }
+    if (top < 0) return null;
+    for (var yy = top; yy <= top + 2 * step; yy += step) for (var xx = 0; xx < iw; xx += step) if (smp.at(xx, yy) > 0) xs.push(xx);
+    xs.sort(function (p, q) { return p - q; });
+    return [xs[xs.length >> 1], top];
+  }
+  function pitchOf(c) { return Math.asin(Math.max(-1, Math.min(1, -c.R[7]))) * 180 / Math.PI; }
+  function pairCrown(A, B, smpA, smpB, iwB, ihB, K) {
+    if (Math.abs(pitchOf(A)) > F.crownMaxPitch || Math.abs(pitchOf(B)) > F.crownMaxPitch) { K.why.push('crown: 카메라 숙임이 ±' + F.crownMaxPitch + '° 넘음(꼭짓점이 같은 3D 점이 아님)'); return; }
+    var a = crownPx(smpA, A.iw, A.ih), b = crownPx(smpB, iwB, ihB);
+    if (!a || !b) { K.why.push('crown: 머리 영역 꼭대기 없음'); return; }
+    K.add('crown', a, b, F.crownW);
+  }
+
+  /* ③ 가르마 — 60 PART_LINE.detect를 사진마다 그 사진 결·밝기로 */
+  function partPx(angle, cam) {
+    if (typeof PART_LINE === 'undefined' || !PART_LINE.detect) return { why: '가르마 모듈 없음' };
+    var mi = state.hairMasks && state.hairMasks[angle], ori = mi && mi.orientation, rv = rawOf(angle);
+    if (!ori || !rv) return { why: (!ori ? '결 없음' : '원본 없음') };
+    var keep = PART_LINE._io;
+    PART_LINE._io = {
+      dir: function (ix, iy) { var mw = mi.maskW || mi.w, mh = mi.maskH || mi.h, sm = sampleOrientation(ori, ix * mw / mi.w, mw, iy * mh / mi.h); if (!sm || !isFinite(sm.angle) || !isFinite(sm.coherence)) return null; return [-sm.angle * 180 / Math.PI, sm.coherence]; },
+      gray: function (ix, iy) { return bil(rv, ix, iy); }
+    };
+    try {
+      var d = PART_LINE.detect({ iw: cam.iw, ih: cam.ih, smp: cam.smp, s: cam.s }, 0, 0);
+      if (!d || !d.ok) return { why: (d && d.why) || '못 찾음' };
+      var top = -1; for (var y = 0; y < cam.ih; y += 2) if (cam.smp.at(d.xpx, y) > 0) { top = y; break; }
+      return top < 0 ? { why: '가르마 열에 머리 없음' } : { pt: [d.xpx, top + 6] };
+    } catch (e) { return { why: '판정 오류 ' + (e && e.message) }; }
+    finally { PART_LINE._io = keep; }
+  }
+  function pairPart(a, b, A, B, smpA, smpB, iwB, ihB, K) {
+    var pa = partPx(a, { iw: A.iw, ih: A.ih, smp: smpA, s: A.s }), pb = partPx(b, { iw: iwB, ih: ihB, smp: smpB, s: B.s });
+    if (!pa.pt || !pb.pt) { K.why.push('part: ' + (!pa.pt ? a + ' ' + pa.why : b + ' ' + pb.why)); return; }
+    K.add('part', pa.pt, pb.pt, F.partW);
+  }
+
+  /* ④ 컬 타래 조각 가운데 */
+  function clumpCenters(angle) {
+    var cl = null; try { cl = (typeof REGROW !== 'undefined' && REGROW.clumpsFor) ? REGROW.clumpsFor(angle) : null; } catch (e) { cl = null; }
+    var mi = state.hairMasks && state.hairMasks[angle];
+    if (!cl || !cl.lab || !mi) return { why: '타래 조각 없음(곧은 머리이거나 아직 안 읽음)' };
+    var kx = cl.W / (mi.w || cl.W), ky = cl.H / (mi.h || cl.H), S = {}, i, lb;
+    for (var y = 0; y < cl.H; y++) for (var x = 0; x < cl.W; x++) { lb = cl.lab[y * cl.W + x]; if (lb > 0) { var s = S[lb] || (S[lb] = [0, 0, 0]); s[0] += x; s[1] += y; s[2]++; } }
+    var out = []; for (i in S) { var t = S[i]; if (t[2] < F.clumpMinArea) continue; out.push({ x: (t[0] / t[2] + 0.5) / kx, y: (t[1] / t[2] + 0.5) / ky, w: (cl.wid && cl.wid[i]) || Math.sqrt(t[2]) }); }
+    return { list: out };
+  }
+  function epi(A, B, p, yTop, CY) {   // 기준 점 → 옆 사진 시선선(점 + 단위 방향)
+    var a3 = [0, 0, 0], q0 = [0, 0], q1 = [0, 0];
+    ray(A, p[0], p[1], -0.6, yTop, CY, a3); proj(B, a3[0], a3[1], a3[2], yTop, CY, q0);
+    ray(A, p[0], p[1], 0.6, yTop, CY, a3); proj(B, a3[0], a3[1], a3[2], yTop, CY, q1);
+    var dx = q1[0] - q0[0], dy = q1[1] - q0[1], L = Math.hypot(dx, dy) || 1;
+    return { x: q0[0], y: q0[1], dx: dx / L, dy: dy / L, L: L };
+  }
+  function inBand(e, q) { var rx = q[0] - e.x, ry = q[1] - e.y, t = rx * e.dx + ry * e.dy; return t >= -F.clumpBandPx && t <= e.L + F.clumpBandPx && Math.abs(rx * e.dy - ry * e.dx) <= F.clumpBandPx; }
+  function pairClump(a, b, A, B0, yTop, CY, K) {
+    var CA = clumpCenters(a), CB = clumpCenters(b);
+    if (!CA.list || !CB.list) { K.why.push('clump: ' + (!CA.list ? a + ' ' + CA.why : b + ' ' + CB.why)); return; }
+    var m = 0, multi = 0, none = 0, wid = 0;
+    CA.list.forEach(function (ca) {
+      var e = epi(A, B0, [ca.x, ca.y], yTop, CY), hit = CB.list.filter(function (cb) { return inBand(e, [cb.x, cb.y]); });
+      if (!hit.length) { none++; return; }
+      if (hit.length > 1) { multi++; return; }
+      var cb = hit[0], r = Math.max(ca.w, cb.w) / Math.max(1e-6, Math.min(ca.w, cb.w));
+      if (r > F.clumpWidRatio) { wid++; return; }
+      // 서로 하나 — 옆 사진 조각에서 거꾸로 봐도 이 조각 하나만
+      var back = CA.list.filter(function (c2) { var e2 = epi(A, B0, [c2.x, c2.y], yTop, CY); return inBand(e2, [cb.x, cb.y]); });
+      if (back.length !== 1) { multi++; return; }
+      K.add('clump', [ca.x, ca.y], [cb.x, cb.y], 1); m++;
+    });
+    if (!m) K.why.push('clump: 조각 ' + CA.list.length + '/' + CB.list.length + '개 중 짝 0 (띠 안 없음 ' + none + ' · 여럿 ' + multi + ' · 폭 다름 ' + wid + ')');
+    else K.note.push('clump 조각 ' + CA.list.length + '/' + CB.list.length + ' → 짝 ' + m + ' (여럿 ' + multi + ' · 없음 ' + none + ' · 폭 ' + wid + ')');
+  }
+
+  /* 종류별 모음 — hair(무늬)와 같은 { src, dst, y } 꼴로 합침 · 무게 = 복제 수 */
+  function Kinds() {
+    var K = { src: [], dst: [], kind: [], n: {}, why: [], note: [] };
+    K.add = function (kind, s, d, w) {
+      if (!s || !d || !isFinite(s[0] + s[1] + d[0] + d[1])) return;
+      for (var i = 0; i < (w || 1); i++) { K.src.push(s); K.dst.push(d); K.kind.push(kind); }
+      K.n[kind] = (K.n[kind] || 0) + 1;
+    };
+    return K;
+  }
+  // 종류별 어긋남(중앙값 px) — 맞추기 전·후
+  function perKind(A, B, K, yTop, CY) {
+    var out = {}, r = new Float64Array(K.src.length); if (!K.src.length) return out;
+    perpRes(A, B, K.src, K.dst, yTop, CY, r);
+    var by = {}; K.kind.forEach(function (k, i) { (by[k] = by[k] || []).push(r[i]); });
+    Object.keys(by).forEach(function (k) { out[k] = median(by[k]); });
+    return out;
+  }
+  F.report = function () {
+    var L = [];
+    Object.keys(F.last || {}).forEach(function (n) {
+      var r = F.last[n], k = r && r.kinds; if (!k) { L.push(n + ': 대응점 기록 없음'); return; }
+      L.push(n + ': 무늬 ' + (r.n || 0) + (k.ncc2 ? ' (+ 낮춘 문턱 ' + k.ncc2 + ')' : '') + ' · ' + ['pose', 'crown', 'part', 'clump'].map(function (q) { return q + ' ' + (k.n[q] || 0); }).join(' · ')
+        + (k.before ? ' | 어긋남 전→후 ' + Object.keys(k.before).map(function (q) { return q + ' ' + k.before[q].toFixed(1) + '→' + (k.after && k.after[q] != null ? k.after[q].toFixed(1) : '-'); }).join(' · ') : '')
+        + (k.why.length ? '\n    못 쓴 것: ' + k.why.join(' / ') : '') + (k.note.length ? '\n    ' + k.note.join(' / ') : '')
+        + (k.err ? '\n    ⚠ 오류: ' + k.err.join(' / ') : ''));
+    });
+    return L;
+  };
+
   /* 13c에서 views를 다 만든 직후 부름 — views[n] = { maskInf, cx, crownY, s, sy, pose, Rb, cos2, sin2, ... } */
   function snapCams(views, yTop, CY) {
     F.cams = { yTop: yTop, CY: CY, refined: false, _lm: {} };
@@ -192,6 +370,7 @@ var HAIR_CAM_FIT = (function () {
   }
   F.refine = function (views, yTop, CY, E) {
     F.last = {}; F.checkShots();
+    if (F.extra && F.use.pose) { try { F.prefetchPose(); } catch (e) { /* 무시 */ } }   // 다음 3D 대비(지금 것은 이미 재 둔 것을 씀)
     snapCams(views, yTop, CY);   // 1차 카메라 — 2차가 중간에 그만둬도 얼굴 삼각측량은 이 카메라로(예전 손님 카메라가 남지 않게 매번 새로)
     if (!F.on || typeof composeRotationZYX !== 'function') { FALLBACK.hit('카메라', '2차 맞춤 꺼짐', 'HAIR_CAM_FIT.on=false 또는 회전 함수 없음 → 얼굴 측면보정(삼각측량)도 못 함'); return; }
     var A0 = views[F.ref]; if (!A0 || !A0.Rb) return;
@@ -282,7 +461,34 @@ var HAIR_CAM_FIT = (function () {
         return;
       }
       if (small) { FALLBACK.hit('카메라', n + ' 무늬 맞춤 안 함', '원본이 분석 사진보다 작음(생성·저해상) — 얼굴 점만으로 맞춤도 못 함'); rows.push('  ' + n + ': 원본이 분석 사진보다 작음(×' + (rawB.ka * rawB.k).toFixed(2) + ') — 무늬 맞춤 안 함(생성·저해상 사진)'); return; }
-      if (hair.src.length < 60 || (!face && (refN === F.ref || hair.src.length < (F.chainMinPts || 120)))) { FALLBACK.hit('카메라', n + ' 2차 맞춤 점 모자람', '머리 대응점 ' + hair.src.length + (face ? '' : ' · 얼굴 점 없음') + ' → 1차 카메라 그대로'); rows.push('  ' + n + ': 머리 대응점 ' + hair.src.length + '/' + hair.cand + (face ? '' : ' · 얼굴 점 없음') + ' — 모자라 안 함'); F.last[n] = rec; return; }
+      /* (12-08f) 대응점 더하기 — 무늬가 모자라면 문턱 낮춰 한 번 더(유일한 봉우리만) + 포즈·정수리·가르마·타래 */
+      var K = Kinds(), nHair1 = hair.src.length; K.err = [];
+      if (F.extra) {
+        var tryK = function (nm, fn) { if (!F.use[nm]) return; try { fn(); } catch (e) { K.err.push(nm + ' ' + (e && e.message)); FALLBACK.err('59 대응점 ' + nm + ' (' + n + ')', e); } };
+        tryK('ncc2', function () {
+          if (hair.src.length >= F.minTotal) return;
+          var h2 = matches(A, B0, rawA, rawB, smpA, smpB, E, yTop, CY, { nccMin: F.nccMin2, uniq: F.uniqMargin });
+          if (h2.src.length > hair.src.length) { K.ncc2 = h2.src.length - hair.src.length; K.note.push('ncc2 문턱 ' + F.nccMin2 + ' → 무늬 ' + nHair1 + '→' + h2.src.length + ' (반복 무늬로 버림 ' + h2.uniqDrop + ')'); hair = h2; }
+          else K.why.push('ncc2: 문턱 낮춰도 안 늘음(' + h2.src.length + ' · 반복 무늬로 버림 ' + h2.uniqDrop + ')');
+        });
+        var iwB = V.maskInf ? V.maskInf.w : A.iw, ihB = V.maskInf ? V.maskInf.h : A.ih;
+        tryK('pose', function () { pairPose(refN, n, K); });
+        tryK('crown', function () { pairCrown(A, B0, smpA, smpB, iwB, ihB, K); });
+        tryK('part', function () { pairPart(refN, n, A, B0, smpA, smpB, iwB, ihB, K); });
+        tryK('clump', function () { pairClump(refN, n, A, B0, yTop, CY, K); });
+      }
+      var a3y = [0, 0, 0], yOf = function (pt) { ray(A, pt[0], pt[1], 0, yTop, CY, a3y); return a3y[1]; };
+      var nExtra = Object.keys(K.n).reduce(function (t, k) { return t + K.n[k]; }, 0), nAnchor = (K.n.pose || 0) + (K.n.crown || 0) + (K.n.part || 0);
+      var total = hair.src.length + nExtra, anchorOk = !!face || nAnchor >= F.minAnchor;
+      rec.n = hair.src.length; rec.cand = hair.cand;
+      rec.kinds = { n: K.n, why: K.why, note: K.note, err: K.err, ncc2: K.ncc2 || 0, hair1: nHair1 };
+      if (K.src.length) hair = { src: hair.src.concat(K.src), dst: hair.dst.concat(K.dst), y: hair.y.concat(K.src.map(yOf)), cand: hair.cand };
+      var kindTxt = ' [무늬 ' + rec.n + (K.ncc2 ? '(+' + K.ncc2 + ' 낮춘 문턱)' : '') + ' · ' + ['pose', 'crown', 'part', 'clump'].map(function (q) { return q + ' ' + (K.n[q] || 0); }).join(' · ') + ']';
+      if (total < F.minTotal || (!anchorOk && (refN === F.ref || total < (F.chainMinPts || 120)))) {
+        FALLBACK.hit('카메라', n + ' 2차 맞춤 점 모자람', '대응점 ' + total + kindTxt + (face ? '' : ' · 얼굴 점 없음 · 닻 점(pose·crown·part) ' + nAnchor + ' < ' + F.minAnchor) + ' → 1차 카메라 그대로');
+        rows.push('  ' + n + ': 대응점 ' + total + '/' + hair.cand + kindTxt + (face ? '' : ' · 얼굴 점 없음 · 닻 ' + nAnchor) + ' — 모자라 안 함' + (K.why.length ? '\n      못 쓴 것: ' + K.why.join(' / ') : '') + (K.err.length ? '\n      ⚠ 오류: ' + K.err.join(' / ') : ''));
+        F.last[n] = rec; return;
+      }
       /* (2026-12-08 hairOnly) 사용자: "얼굴점이 아닌, 얼굴로 먼저 맞춘 1차 맞춤 후 미세조정으로 헤어를 맞춰서 얼굴을 조정하자고 했어 …
          실제 얼굴에선 가능한 방법이라고." — 1차(57 AXIS_YAW · 얼굴)가 출발점이고, 2차는 <b>머리 무늬만</b>으로 풂(얼굴 점은 목표에 안 넣음).
          얼굴은 각도 함수(아래 W[fn] 감싸기)로 같은 카메라를 따라옴 · 얼굴 어긋남은 재서 기록만. 1차 근처 사전(F.prior)은 그대로.
@@ -297,6 +503,7 @@ var HAIR_CAM_FIT = (function () {
       var pT = half(true), pB = half(false);
       var B1 = camWith(B0, p), h0 = median(perpRes(A, B0, hair.src, hair.dst, yTop, CY, new Float64Array(hair.src.length))), h1 = median(perpRes(A, B1, hair.src, hair.dst, yTop, CY, new Float64Array(hair.src.length)));
       var f0 = face ? median(perpRes(A, B0, face.src, face.dst, yTop, CY, new Float64Array(face.src.length))) : 0, f1 = face ? median(perpRes(A, B1, face.src, face.dst, yTop, CY, new Float64Array(face.src.length))) : 0;   // 360 쌍(얼굴 점 없음)은 머리만
+      if (K.src.length) { rec.kinds.before = perKind(A, B0, K, yTop, CY); rec.kinds.after = perKind(A, B1, K, yTop, CY); }
       var agree = Math.abs(pT[2] - pB[2]) <= F.halfRoll && Math.abs(pT[1] - pB[1]) <= F.halfPitch;
       /* 넣는 조건: (머리가 20%↑ 줄고 얼굴이 안 나빠짐) 또는 (머리는 그대로(+0.5px 안)인데 얼굴이 30%↑ 줄음) · 위/아래 반 답이 같은 쪽
          1414 left: 머리 5.1→5.4 · 얼굴 4.1→1.8 → 둘째 조건으로 넣음(머리는 이미 맞고, 얼굴이 머리 쪽 카메라를 따라옴) */
@@ -321,14 +528,16 @@ var HAIR_CAM_FIT = (function () {
       Object.assign(rec, { p: p, pT: pT, pB: pB, h0: h0, h1: h1, f0: f0, f1: f1, agree: agree, used: use });
       F.last[n] = rec;
       var sg = function (v, d) { return (v >= 0 ? '+' : '') + v.toFixed(d == null ? 1 : d); };
-      rows.push('  ' + n + ': 머리 대응점 ' + hair.src.length + '/' + hair.cand + ' · Δyaw ' + sg(p[0]) + '° Δpitch ' + sg(p[1]) + '° Δroll ' + sg(p[2]) + '° 배율 ×' + Math.exp(p[3]).toFixed(3) + ' 세로 ' + sg(p[4]) + 'px'
+      rows.push('  ' + n + ': 대응점 ' + hair.src.length + '/' + hair.cand + kindTxt + ' · Δyaw ' + sg(p[0]) + '° Δpitch ' + sg(p[1]) + '° Δroll ' + sg(p[2]) + '° 배율 ×' + Math.exp(p[3]).toFixed(3) + ' 세로 ' + sg(p[4]) + 'px'
         + ' · 시선선 수직 어긋남 머리 ' + h0.toFixed(1) + '→' + h1.toFixed(1) + 'px · 얼굴 ' + f0.toFixed(1) + '→' + f1.toFixed(1) + 'px'
         + ' · 위/아래 반 롤 ' + sg(pT[2]) + '/' + sg(pB[2]) + '° 피치 ' + sg(pT[1]) + '/' + sg(pB[1]) + '°'
         + ' → ' + (use ? '<b>적용</b>(얼굴·헐·가닥 같이)' : good ? '재기만(HAIR_CAM_FIT.apply=false)' : '안 넣음(' + (fine ? [!small3 && ('회전이 ±' + F.maxDeg + '° 넘음 = 미세조정 아님'), !faceOk && '얼굴이 나빠짐', !agree && '위/아래 반 답이 갈림', !(h1 <= h0 * (1 - F.fineGain)) && '머리가 10% 넘게 안 줄음'] : [agree ? (F.hairOnly === false ? '머리·얼굴이 같이 안 줄음' : '머리가 20% 넘게 안 줄음') : '위/아래 반 답이 갈림']).filter(Boolean).join('·') + ')')
         + ((fine && F.test) ? ' [시험: 회전 제한 없음 · 배율 1차 그대로 · 세로 ' + (F.testVert ? '풂(' + sg(p[4]) + 'px = ' + sg(p[4] * B0.sy * cmU, 2) + 'cm)' : '1차 그대로') + (function () { var w = [!small3 && ('회전 ±' + F.maxDeg + '° 넘음'), !faceOk && ('얼굴 ' + f0.toFixed(1) + '→' + f1.toFixed(1) + 'px'), !agree && '위/아래 반 갈림'].filter(Boolean); return w.length ? ' · 평소면 막혔을 것: ' + w.join('·') : ''; })() + ']'
           : fine ? ' [미세조정: 회전만 ±' + F.maxDeg + '° · 배율·세로 1차 그대로]' : F.hairOnly === false ? ' [머리+얼굴로 풂]' : ' [머리 무늬만으로 풂 · 얼굴은 따라옴]')
         + (fine ? '\n      비교(기록만) 5개 다 풀었다면: Δyaw ' + sg(pAll[0]) + '° Δpitch ' + sg(pAll[1]) + '° Δroll ' + sg(pAll[2]) + '° 배율 ×' + Math.exp(pAll[3]).toFixed(3) + ' 세로 ' + sg(pAll[4]) + 'px' : '')
-        + '\n      비교(기록만) 회전만 넣고 세로·배율 뺐다면: 머리 ' + hR.toFixed(1) + 'px · 얼굴 ' + fR.toFixed(1) + 'px · 지금 세로 Δ가 이 사진 가닥을 ' + sg(liftCm, 2) + 'cm 옮김(+ = 위)');
+        + '\n      비교(기록만) 회전만 넣고 세로·배율 뺐다면: 머리 ' + hR.toFixed(1) + 'px · 얼굴 ' + fR.toFixed(1) + 'px · 지금 세로 Δ가 이 사진 가닥을 ' + sg(liftCm, 2) + 'cm 옮김(+ = 위)'
+        + (rec.kinds.before ? '\n      종류별 어긋남 전→후(px): 무늬 ' + median(perpRes(A, B0, hair.src.slice(0, rec.n), hair.dst.slice(0, rec.n), yTop, CY, new Float64Array(rec.n))).toFixed(1) + '→' + median(perpRes(A, B1, hair.src.slice(0, rec.n), hair.dst.slice(0, rec.n), yTop, CY, new Float64Array(rec.n))).toFixed(1) + ' · ' + Object.keys(rec.kinds.before).map(function (q) { return q + ' ' + rec.kinds.before[q].toFixed(1) + '→' + rec.kinds.after[q].toFixed(1); }).join(' · ') : '')
+        + (K.why.length ? '\n      못 쓴 것: ' + K.why.join(' / ') : '') + (K.note.length ? '\n      ' + K.note.join(' / ') : '') + (K.err.length ? '\n      ⚠ 오류: ' + K.err.join(' / ') : ''));
       if (!use) return;
       commit(n, V, p);
     }

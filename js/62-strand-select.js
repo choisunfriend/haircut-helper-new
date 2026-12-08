@@ -445,10 +445,39 @@ var STRAND_SELECT = (function () {
       if (typeof state === 'undefined' || !state.sections) return;
       state.sections.sel = S.cur.p;
       var want = S.adjust && S.keys.size > 0;
-      if (want && state.activePanelSection !== 'sel') { prevPanel = state.activePanelSection; state.activePanelSection = 'sel'; if (typeof buildGyPanel === 'function') buildGyPanel(); }
-      else if (!want && state.activePanelSection === 'sel') { state.activePanelSection = prevPanel && prevPanel !== 'sel' ? prevPanel : 'crown'; if (typeof buildGyPanel === 'function') buildGyPanel(); }
+      if (want && state.activePanelSection !== 'sel') {
+        prevPanel = state.activePanelSection; state.activePanelSection = 'sel';
+        if (typeof buildGyPanel === 'function') buildGyPanel();
+        var ok = !!document.getElementById('gyrange-sel-length');
+        console.log('[가닥 선택·조정] 조정 패널 → 선택 가닥(' + S.keys.size + '가닥)' + (ok ? '' : ' ⚠ 길이 슬라이더가 안 그려짐'));
+        if (!ok) logErr('패널', new Error('선택 가닥 슬라이더(gyrange-sel-length) 없음'));
+      }
+      else if (!want && state.activePanelSection === 'sel') { state.activePanelSection = prevPanel && prevPanel !== 'sel' ? prevPanel : 'crown'; if (typeof buildGyPanel === 'function') buildGyPanel(); console.log('[가닥 선택·조정] 조정 패널 → ' + state.activePanelSection + '(선택 없음)'); }
     } catch (e) { logErr('패널 바꾸기', e); }
   }
+
+  // 슬라이더 입력을 직접 받음 — 선택이 있으면 어느 섹션 이름으로 들어와도 선택 묶음에 씀(패널이 다른 섹션으로 돌아가 있던 경우 포함)
+  function onSelChange(key, val, how) {
+    if (typeof state !== 'undefined' && state.sections) state.sections.sel = S.cur.p;
+    S.cur.v++; S.ver++; lastP = JSON.stringify(S.cur.p);
+    chLog(key, val, how); refresh3D(); sync();
+  }
+  var chT = 0;
+  function chLog(key, val, how) { var t = Date.now(); if (t - chT < 400) return; chT = t; console.log('[가닥 선택·조정] ' + key + ' = ' + val + ' (' + how + ') · 선택 ' + S.keys.size + '가닥'); }
+  try {
+    if (typeof onGySlider === 'function') {
+      var _ogs = onGySlider;
+      onGySlider = function (secId, key, val) { // eslint-disable-line no-global-assign
+        if (S.adjust && S.keys.size && secId !== 'sel') {
+          console.warn('[가닥 선택·조정] ⚠ 선택 중인데 슬라이더가 ' + secId + ' 섹션으로 들어옴 → 선택 가닥으로 돌림');
+          syncPanel(); secId = 'sel';
+        }
+        var r = _ogs.call(this, secId, key, val);
+        if (secId === 'sel') onSelChange(key, val, '슬라이더');
+        return r;
+      };
+    } else logErr('슬라이더 연결', new Error('onGySlider 없음'));
+  } catch (e) { logErr('슬라이더 연결', e); }
 
   function groupFor(st) {
     var k = keyOf(st); if (!k) return null;
@@ -488,7 +517,7 @@ var STRAND_SELECT = (function () {
     computeAdjustedHair3DStrands = function () { // eslint-disable-line no-global-assign
       var out = _cah.apply(this, arguments);
       try {
-        if (!S.enabled || !S.adjust || !Array.isArray(out) || (!S.groups.length && !changed(S.cur.p))) return out;
+        if (!S.enabled || !S.adjust || !Array.isArray(out) || (!S.groups.length && !changed(S.cur.p))) { if (S._wantLog) { S._wantLog = false; console.log('[가닥 선택·조정] 계산 — 바꾼 값 없음(기본값: 길이 50 · 숱 100 · 컬 0)'); } return out; }
         checkModel();
         stat = { n: 0, cut: 0, len: 0, curl: 0, color: 0, fail: 0 };
         var res = [];
@@ -496,7 +525,12 @@ var STRAND_SELECT = (function () {
           var g = groupFor(out[i]); if (!g) { res.push(out[i]); continue; }
           stat.n++; var a = adjustOne(out[i], g); if (a) res.push(a);
         }
-        S.lastStat = stat;
+        S.lastStat = stat; S._calls = (S._calls || 0) + 1;
+        if (S._wantLog) {
+          S._wantLog = false;
+          if (!stat.n) console.warn('[가닥 선택·조정] ⚠ 조정할 가닥 0 — 그려지는 가닥과 선택 열쇠가 안 맞음 · 선택 ' + S.keys.size + ' · 그려지는 ' + out.length);
+          else console.log('[가닥 선택·조정] 계산 — 조정 가닥 ' + stat.n + '/' + out.length + ' (길이 ' + stat.len + ' · 컬 ' + stat.curl + ' · 숱으로 뺌 ' + stat.cut + ' · 색 ' + stat.color + (stat.fail ? ' · ⚠ 실패 ' + stat.fail : '') + ') · 값 ' + JSON.stringify(S.cur.p));
+        }
         return res;
       } catch (e) { logErr('계산 감싸기', e); return out; }
     };
@@ -515,7 +549,7 @@ var STRAND_SELECT = (function () {
       var ps = JSON.stringify(S.cur.p);
       if (ps !== lastP) {
         var first = lastP === ''; lastP = ps; if (first) return;
-        S.cur.v++; S.ver++;
+        S.cur.v++; S.ver++; chLog('?', ps, '값 살피기');
         if (S.keys.size || S.groups.length) refresh3D();
         sync();
       }
@@ -528,8 +562,8 @@ var STRAND_SELECT = (function () {
       rt = 0;
       try { if (typeof ADJUST3D !== 'undefined' && ADJUST3D.on && scr() === 'adjust') ADJUST3D.refresh(); } catch (e) { logErr('3D 다시 그리기', e); }
       try { if (scr() === 'model3d' && typeof setupModel3DScreen === 'function') setupModel3DScreen(); } catch (e) { /* 무시 */ }
-      var st = S.lastStat;
-      if (st) console.log('[가닥 선택·조정] 묶음 ' + (S.groups.length + (changed(S.cur.p) ? 1 : 0)) + '개 · 조정 가닥 ' + st.n + ' (길이 ' + st.len + ' · 컬 ' + st.curl + ' · 숱으로 뺌 ' + st.cut + ' · 색 ' + st.color + (st.fail ? ' · ⚠ 실패 ' + st.fail : '') + ') · 지금 값 ' + JSON.stringify(S.cur.p));
+      S._wantLog = true;   // 다음 계산 때 결과를 찍음(계산은 3D가 다시 만들 때 불림)
+      setTimeout(function () { if (S._wantLog) { S._wantLog = false; console.warn('[가닥 선택·조정] ⚠ 3D를 다시 그리라고 했는데 1.5초 안에 가닥 계산이 안 불림 — 조정 3D(ADJUST3D)가 꺼졌거나 다른 화면'); } }, 1500);
     }, 60);
   }
   S.clearAdjust = function () { S.groups.length = 0; S.cur.p = Object.assign({}, DEF); S.cur.v++; S.ver++; syncPanel(); if (typeof buildGyPanel === 'function' && state.activePanelSection === 'sel') buildGyPanel(); refresh3D(); sync(); };
