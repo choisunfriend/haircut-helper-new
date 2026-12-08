@@ -344,7 +344,7 @@ var STRAND_SELECT = (function () {
 
   // 감출 예전 섹션 UI
   // 섹션 칩 줄 · 좌/우/정면/후면 전환만 감춤 — 길이·펌 등 조정 컨트롤(#gyControls)은 그대로
-  var LEGACY = ['#screen-adjust #angleSwitch', '#screen-adjust #gySectionBar'];
+  var LEGACY = ['#screen-adjust #angleSwitch', '#screen-adjust #gySectionBar', '#screen-adjust #gyModeBtn'];   // gyModeBtn = 23 섹션별/통합 단추
   function showLegacy(v) {
     var st = document.getElementById('strandSelectLegacyCss');
     if (v) { if (st) st.remove(); return; }
@@ -431,6 +431,19 @@ var STRAND_SELECT = (function () {
     if (typeof gyBuildTechniqueSelect === 'function') {
       var _ts = gyBuildTechniqueSelect;
       gyBuildTechniqueSelect = function (secId) { if (secId === 'sel') return document.createElement('span'); return _ts.apply(this, arguments); }; // eslint-disable-line no-global-assign
+    }
+    /* 23 섹션 통합 모드(state.gyAllMode)가 켜져 있으면 buildGyControls가 '모든 섹션 평균' 패널을 그려서
+       선택 가닥 슬라이더가 안 나왔음(로그: gyrange-sel-length 없음) — 'sel'일 때는 통합 모드를 잠깐 끄고 섹션별 패널로 그림 */
+    if (typeof buildGyControls === 'function') {
+      var _bgc = buildGyControls;
+      var selBuild = function () {
+        if (typeof state !== 'undefined' && state.activePanelSection === 'sel') {
+          var was = state.gyAllMode; state.gyAllMode = false;
+          try { return _bgc.apply(this, arguments); } finally { state.gyAllMode = was; }
+        }
+        return _bgc.apply(this, arguments);
+      };
+      window.buildGyControls = selBuild; buildGyControls = selBuild; // eslint-disable-line no-global-assign
     }
     if (typeof gyBuildRecipeNote === 'function') {
       var _rn = gyBuildRecipeNote;
