@@ -32,7 +32,7 @@ var STRAND_SELECT = (function () {
   function checkModel() {
     var m = null;
     try { m = state._hair3Dneutral || null; } catch (e) { m = null; }
-    if (m !== S.model) { S.model = m; S.keys.clear(); S.history.length = 0; sync(); }
+    if (m !== S.model) { var had = S.model; S.model = m; S.keys.clear(); S.history.length = 0; if (had && S.groups && S.groups.length) { console.log('[가닥 선택·조정] 3D 머리가 새로 만들어져 선택 조정 묶음 ' + S.groups.length + '개를 비움'); S.groups.length = 0; } sync(); }
   }
   function strandsNow() {
     try { return computeAdjustedHair3DStrands() || []; } catch (e) { return []; }
@@ -51,7 +51,16 @@ var STRAND_SELECT = (function () {
     var M = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
       .multiply(hairObject(m).matrixWorld).elements;
     var vis = depthVisible(m, rect);
-    return function (p) {   // → 화면(client) 좌표 · 얼굴·두상·앞 가닥에 가려진 점은 null
+    // 두상 앞뒤 판정(깊이 판정이 안 될 때도 걸림): 두상 가운데→점 방향이 카메라 쪽이 아니면 뒤쪽 머리
+    var obj = hairObject(m), inv = new THREE.Matrix4().copy(obj.matrixWorld).invert ? new THREE.Matrix4().copy(obj.matrixWorld).invert() : new THREE.Matrix4().getInverse(obj.matrixWorld);
+    var camL = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld).applyMatrix4(inv);
+    var cy = 0; try { var hm = state._hair3Dneutral || state.hair3Dmannequin; if (hm && typeof hm.CY === 'number') cy = hm.CY; else if (typeof SCALP_CENTER_Y !== 'undefined') cy = SCALP_CENTER_Y; } catch (e) { /* 무시 */ }
+    S._dbg = { depth: !!vis, center: cy };
+    return function (p) {
+      if (S.occlude) {
+        var ox = p.x, oy = p.y - cy, oz = p.z;
+        if (ox * (camL.x - p.x) + oy * (camL.y - p.y) + oz * (camL.z - p.z) < S.facingMin * Math.sqrt(ox * ox + oy * oy + oz * oz) * Math.hypot(camL.x - p.x, camL.y - p.y, camL.z - p.z)) return null;
+      }   // → 화면(client) 좌표 · 얼굴·두상·앞 가닥에 가려진 점은 null
       var w = M[3] * p.x + M[7] * p.y + M[11] * p.z + M[15];
       if (!(w > 1e-6)) return null;
       var x = rect.left + ((M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12]) / w * 0.5 + 0.5) * rect.width,
@@ -65,7 +74,7 @@ var STRAND_SELECT = (function () {
   // ---- 가림 판정: 지금 장면을 깊이만 한 번 그려 읽음(얼굴·두상·몸 메쉬 + 앞쪽 가닥) ----------
   //   점의 깊이가 그 화소의 가장 앞 깊이보다 S.depthEps 넘게 뒤면 가려진 것 → 선택·표시 안 함
   //   (예전: 가림을 안 봐서 뒤통수 가닥이 얼굴 위로 비쳐 선택되고 노랗게 덮였음)
-  S.occlude = true; S.depthEps = 0.002; S.depthScale = 0.5;
+  S.occlude = true; S.depthEps = 0.002; S.facingMin = 0.05; S.depthScale = 0.5;
   var DEPTH = { sig: '', buf: null, w: 0, h: 0, rt: null, mat: null };
   function depthVisible(m, rect) {
     if (!S.occlude || typeof THREE === 'undefined' || !THREE.WebGLRenderTarget) return null;
@@ -106,7 +115,7 @@ var STRAND_SELECT = (function () {
         }
         return d <= best + eps;
       };
-    } catch (e) { return null; }
+    } catch (e) { S._depthErr = String(e && e.message || e); return null; }
   }
   function segDist2(px, py, ax, ay, bx, by) {
     var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
@@ -178,8 +187,11 @@ var STRAND_SELECT = (function () {
   }
   function clearAll() {
     if (!S.keys.size) return;
-    // 해제도 되돌릴 수 있게 한 칸으로 기록하지 않음 — 해제는 바로 비움(되돌리기 목록도 비움)
-    S.keys.clear(); S.history.length = 0; S.ver++; sync();
+    // 해제 = 지금 묶음 확정(값을 바꿨으면 그 가닥에 남음) → 새 빈 묶음 · 되돌리기 목록도 비움
+    if (S.adjust && changed(S.cur.p)) S.groups.push({ id: S.cur.id, keys: new Set(S.keys), p: S.cur.p, v: S.cur.v });
+    S.keys.clear(); S.history.length = 0;
+    S.cur = newGroup(S.keys); lastP = JSON.stringify(S.cur.p);
+    S.ver++; sync();
   }
 
   // ---- 선택 표시(겹친 캔버스) ----------------------------------------------------------------
@@ -305,7 +317,8 @@ var STRAND_SELECT = (function () {
     }
     if (ui.clear) ui.clear.disabled = !S.keys.size;
     if (ui.undo) ui.undo.disabled = !S.history.length;
-    if (ui.count) ui.count.textContent = S.keys.size ? L('선택 ' + S.keys.size + '가닥', S.keys.size + ' strands selected') : L('선택 없음', 'Nothing selected');
+    if (ui.count) ui.count.textContent = (S.keys.size ? L('선택 ' + S.keys.size + '가닥 · 아래 커트·펌 조정이 이 가닥에 적용돼요', S.keys.size + ' strands selected · adjustments below apply to them') : L('선택 없음 · 가닥을 고르면 아래 조정이 그 가닥에만 들어가요', 'Nothing selected · pick strands to adjust them')) + (S.groups && S.groups.length ? L(' · 조정 묶음 ' + S.groups.length + '개', ' · ' + S.groups.length + ' adjusted sets') : '');
+    if (typeof syncPanel === 'function' && S.cur) syncPanel();
     if (ui.label) ui.label.textContent = L('붓 굵기', 'Brush size');
     if (ui.val) ui.val.textContent = S.brush * 2 + 'px';
     if (ui.clear) ui.clear.textContent = L('선택 해제', 'Clear');
@@ -379,9 +392,158 @@ var STRAND_SELECT = (function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 
+
+  // ===========================================================================================
+  // ---- 선택 가닥 조정 (2026-12-08) — 사용자: "가닥선택하기 하고 나서 커트 펌 등의 조정이 그 선택가닥에 연결되어야 돼"
+  //   · 가닥이 선택돼 있으면 아래 조정 패널(#gyControls)이 '선택 가닥'(가짜 섹션 sel)을 가리킴 → 슬라이더 값이 선택 묶음에 저장
+  //   · 지금 엔진(lift0 · 17b computeAdjustedHair3DStrands)은 섹션 조정을 그리지 않으므로, 선택 묶음 값은 여기서 가닥에 직접 적용:
+  //       길이(lengthStrand3D · 섹션과 같은 sectionLengthRatio) · 숱(가닥 해시로 솎음) · 컬 세기/웨이브 폭/컬 방향(curlStrand3D) · 컬러
+  //     엘리베이션·텍스처·커팅라인·기법은 예전 엔진(다시 기르기) 연산이라 이 패널에서 감춤
+  //   · 「선택 해제」 = 지금 묶음을 확정(조정한 값은 그 가닥에 남음) · 새로 칠하면 새 묶음
+  //     같은 가닥이 여러 묶음에 들면 나중 묶음이 이김(지금 묶음은 값을 바꿨을 때만)
+  //   · 끄기 STRAND_SELECT.adjust = false · 확정 묶음 전부 지우기 STRAND_SELECT.clearAdjust()
+  // ===========================================================================================
+  S.adjust = true;
+  var DEF = { length: 50, density: 100, curl: 0, wave: 50, curlDir: 0, color: null };
+  S.SUPPORTED = ['length', 'density', 'curl', 'wave', 'curlDir', 'color'];
+  var gid = 0;
+  function newGroup(keys) { return { id: ++gid, keys: keys || new Set(), p: Object.assign({}, DEF), v: 0 }; }
+  S.groups = [];                 // 확정된 묶음
+  S.cur = newGroup(S.keys);      // 지금 칠하는 묶음 — keys는 S.keys 그 자체
+  function changed(p) { for (var k in DEF) if (p[k] !== DEF[k] && !(p[k] == null && DEF[k] == null)) return true; return false; }
+  S.err = [];
+  function logErr(where, e) { var m = where + ': ' + (e && e.message || e); if (S.err.length < 50) S.err.push(m); try { FALLBACK.err('62 선택 가닥 조정 ' + where, e); } catch (x) { console.warn('[가닥 선택]', m); } }
+
+  // 가짜 섹션 'sel' — 조정 패널이 그대로 그리게
+  try {
+    if (typeof SECTIONS !== 'undefined' && !SECTIONS.sel) {
+      SECTIONS.sel = Object.assign({}, SECTIONS.crown || {}, { id: 'sel', label: '선택 가닥', labelEn: 'SELECTED', desc: '붓으로 고른 가닥',
+        visibleIn: ['front', 'left', 'right', 'back'], params: ['length', 'curl'], defaults: Object.assign({ technique: 'uniform', elevation: 0, texture: 0 }, DEF) });
+    }
+    if (typeof state !== 'undefined' && state.sections) state.sections.sel = S.cur.p;
+  } catch (e) { logErr('섹션 등록', e); }
+  // 이 패널에서 안 먹는 손잡이는 감춤(무반응 슬라이더 금지)
+  try {
+    if (typeof gyParamAppliesTo === 'function') {
+      var _ap = gyParamAppliesTo;
+      gyParamAppliesTo = function (pm, secId) { if (secId === 'sel') return S.SUPPORTED.indexOf(pm.key) >= 0; return _ap.apply(this, arguments); }; // eslint-disable-line no-global-assign
+    }
+    if (typeof gyBuildTechniqueSelect === 'function') {
+      var _ts = gyBuildTechniqueSelect;
+      gyBuildTechniqueSelect = function (secId) { if (secId === 'sel') return document.createElement('span'); return _ts.apply(this, arguments); }; // eslint-disable-line no-global-assign
+    }
+    if (typeof gyBuildRecipeNote === 'function') {
+      var _rn = gyBuildRecipeNote;
+      gyBuildRecipeNote = function (secId) { if (secId === 'sel') return document.createElement('span'); return _rn.apply(this, arguments); }; // eslint-disable-line no-global-assign
+    }
+  } catch (e) { logErr('패널 손잡이 거르기', e); }
+
+  // 패널을 '선택 가닥'으로 / 되돌리기
+  var prevPanel = null;
+  function syncPanel() {
+    try {
+      if (typeof state === 'undefined' || !state.sections) return;
+      state.sections.sel = S.cur.p;
+      var want = S.adjust && S.keys.size > 0;
+      if (want && state.activePanelSection !== 'sel') { prevPanel = state.activePanelSection; state.activePanelSection = 'sel'; if (typeof buildGyPanel === 'function') buildGyPanel(); }
+      else if (!want && state.activePanelSection === 'sel') { state.activePanelSection = prevPanel && prevPanel !== 'sel' ? prevPanel : 'crown'; if (typeof buildGyPanel === 'function') buildGyPanel(); }
+    } catch (e) { logErr('패널 바꾸기', e); }
+  }
+
+  function groupFor(st) {
+    var k = keyOf(st); if (!k) return null;
+    if (S.cur.keys.has(k) && changed(S.cur.p)) return S.cur;
+    for (var i = S.groups.length - 1; i >= 0; i--) if (S.groups[i].keys.has(k)) return S.groups[i];
+    return null;
+  }
+  var cache = new WeakMap(), stat = { n: 0, cut: 0, len: 0, curl: 0, color: 0, fail: 0 };
+  function adjustOne(st, g) {
+    var sig = g.id + ':' + g.v, hit = cache.get(st);
+    if (hit && hit.sig === sig) { if (hit.f) for (var fk in hit.f) stat[fk] += hit.f[fk]; return hit.out; }
+    var s0 = { cut: stat.cut, len: stat.len, curl: stat.curl, color: stat.color };
+    var done = function (o) { var f = {}; for (var k in s0) if (stat[k] !== s0[k]) f[k] = stat[k] - s0[k]; cache.set(st, { sig: sig, out: o, f: f }); return o; };
+    var p = g.p, out = st, pts = st.pts;
+    try {
+      if (typeof p.density === 'number' && p.density < 100) {
+        var h = typeof st._ch === 'number' ? st._ch : (typeof _cutHash01 === 'function' ? _cutHash01(st) : 0);
+        if (h > Math.max(0, p.density) / 100) { stat.cut++; return done(null); }
+      }
+      if (typeof p.length === 'number' && p.length !== DEF.length && typeof lengthStrand3D === 'function') {
+        var ratio = (typeof sectionLengthRatio === 'function') ? sectionLengthRatio('sel', p.length) : 1;
+        var q = lengthStrand3D(pts, ratio); if (q && q.length >= 2) { pts = q; stat.len++; }
+      }
+      if (typeof p.curl === 'number' && p.curl > 0 && typeof curlStrand3D === 'function') {
+        var c = curlStrand3D(pts, p.curl, (typeof p.wave === 'number' ? p.wave : 50) / 100, typeof p.curlDir === 'number' ? p.curlDir : 0);
+        if (c && c.length >= 2) { pts = c; stat.curl++; }
+      }
+      if (pts !== st.pts || p.color) {
+        out = Object.assign({}, st, { pts: pts });
+        if (p.color) { out.color = p.color; out.colors = null; stat.color++; }
+      }
+    } catch (e) { stat.fail++; logErr('가닥 조정', e); out = st; }
+    return done(out);
+  }
+  if (typeof computeAdjustedHair3DStrands === 'function') {
+    var _cah = computeAdjustedHair3DStrands;
+    computeAdjustedHair3DStrands = function () { // eslint-disable-line no-global-assign
+      var out = _cah.apply(this, arguments);
+      try {
+        if (!S.enabled || !S.adjust || !Array.isArray(out) || (!S.groups.length && !changed(S.cur.p))) return out;
+        checkModel();
+        stat = { n: 0, cut: 0, len: 0, curl: 0, color: 0, fail: 0 };
+        var res = [];
+        for (var i = 0; i < out.length; i++) {
+          var g = groupFor(out[i]); if (!g) { res.push(out[i]); continue; }
+          stat.n++; var a = adjustOne(out[i], g); if (a) res.push(a);
+        }
+        S.lastStat = stat;
+        return res;
+      } catch (e) { logErr('계산 감싸기', e); return out; }
+    };
+  }
+  if (typeof adjFilterSig === 'function') {
+    var _afs = adjFilterSig;
+    adjFilterSig = function () { var s = _afs.apply(this, arguments); return (S.groups.length || changed(S.cur.p)) ? s + '|ss' + adjSig() : s; }; // eslint-disable-line no-global-assign
+  }
+  function adjSig() { return S.groups.map(function (g) { return g.id + ':' + g.v; }).join(',') + '|' + S.cur.id + ':' + S.cur.v + ':' + S.cur.keys.size; }
+
+  // 슬라이더·색이 sel 값을 바꿨는지 살핌 → 판 번호 올리고 3D 다시
+  var lastP = '';
+  setInterval(function () {
+    try {
+      if (scr() !== 'adjust') return;
+      var ps = JSON.stringify(S.cur.p);
+      if (ps !== lastP) {
+        var first = lastP === ''; lastP = ps; if (first) return;
+        S.cur.v++; S.ver++;
+        if (S.keys.size || S.groups.length) refresh3D();
+        sync();
+      }
+    } catch (e) { logErr('값 살피기', e); }
+  }, 150);
+  var rt = 0;
+  function refresh3D() {
+    if (rt) return;
+    rt = setTimeout(function () {
+      rt = 0;
+      try { if (typeof ADJUST3D !== 'undefined' && ADJUST3D.on && scr() === 'adjust') ADJUST3D.refresh(); } catch (e) { logErr('3D 다시 그리기', e); }
+      try { if (scr() === 'model3d' && typeof setupModel3DScreen === 'function') setupModel3DScreen(); } catch (e) { /* 무시 */ }
+      var st = S.lastStat;
+      if (st) console.log('[가닥 선택·조정] 묶음 ' + (S.groups.length + (changed(S.cur.p) ? 1 : 0)) + '개 · 조정 가닥 ' + st.n + ' (길이 ' + st.len + ' · 컬 ' + st.curl + ' · 숱으로 뺌 ' + st.cut + ' · 색 ' + st.color + (st.fail ? ' · ⚠ 실패 ' + st.fail : '') + ') · 지금 값 ' + JSON.stringify(S.cur.p));
+    }, 60);
+  }
+  S.clearAdjust = function () { S.groups.length = 0; S.cur.p = Object.assign({}, DEF); S.cur.v++; S.ver++; syncPanel(); if (typeof buildGyPanel === 'function' && state.activePanelSection === 'sel') buildGyPanel(); refresh3D(); sync(); };
+  S.adjustReport = function () {
+    return ['확정 묶음 ' + S.groups.length + '개: ' + S.groups.map(function (g) { return g.keys.size + '가닥 ' + JSON.stringify(g.p); }).join(' / '),
+            '지금 묶음: ' + S.cur.keys.size + '가닥 ' + JSON.stringify(S.cur.p) + (changed(S.cur.p) ? '' : ' (아직 안 바꿈)'),
+            '마지막 계산: ' + JSON.stringify(S.lastStat || null),
+            S.err.length ? '⚠ 오류: ' + S.err.join(' / ') : '오류 없음'];
+  };
+
   // ---- 바깥에서 쓰는 것 ----------------------------------------------------------------------
   S.toggle = toggle; S.undo = undo; S.clear = clearAll; S.isSelected = isSelected; S.showLegacy = showLegacy;
   S.setBrush = function (px) { S.brush = Math.max(S.minBrush, Math.min(S.maxBrush, px | 0)); var r = document.getElementById('ssBrush'); if (r) r.value = S.brush; sync(); };
+  S.status = function () { return { depth: S._dbg && S._dbg.depth, center: S._dbg && S._dbg.center, err: S._depthErr || null, occlude: S.occlude }; };
   S.selected = function () { checkModel(); return S.keys.size ? strandsNow().filter(isSelected) : []; };
   return S;
 })();

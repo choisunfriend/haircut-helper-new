@@ -41,6 +41,10 @@ var HAIR_CAM_FIT = (function () {
     fine: true, maxDeg: 3, fineGain: 0.1,
     /* (2026-12-08c 시험) 사용자: "머리무늬 이동범위를 제한을 두지 말고 한번 해보자" — 회전 크기·얼굴·위/아래 반 조건을 다 풀고
        머리 어긋남이 10%↑ 줄면 넣음(배율·세로는 여전히 1차 그대로). 막혔을 조건은 로그에 같이 적음. 끄기 HAIR_CAM_FIT.test=false */
+    /* (2026-12-08e 짝 묶기) 사용자: "아예 맞춤을 하지 않는쪽은 반대쪽과 안맞게 되잖아" — 1740 웨이브: left만 2차(피치 +34° · 세로 +115px) · right는
+       점 모자라 1차 그대로 → 두 옆 카메라가 다른 기준에 서서 경계 깎기가 left 기준으로 머리 1184조각을 배경으로 지움.
+       'lock' = 좌·우(F.views) 둘 다 넣을 때만 둘 다 넣음 · 한쪽이라도 안 들어가면 둘 다 1차 그대로. 예전(따로) HAIR_CAM_FIT.pair=false */
+    pair: 'lock',
     test: true, testVert: true,   // (12-08d) 사용자: "배율말고 세로까지 풀면 어떨지" — 시험에서 세로도 풂(배율은 고정) · 세로 고정 HAIR_CAM_FIT.testVert=false
     gainMin: 0.2, faceWorse: 1, faceGain: 0.3, hairWorse: 0.5, halfRoll: 5, halfPitch: 4,
     delta: {}, last: {}
@@ -211,7 +215,10 @@ var HAIR_CAM_FIT = (function () {
         A = { R: R0.Rb, cx: R0.cx, crownY: R0.crownY, s: R0.s, sy: R0.sy, iw: R0.maskInf.w, ih: R0.maskInf.h }; }
       fitView(n);
     };
+    var pending = {}, inPlan = true;
     plan.forEach(function (pr) { runOne(pr); if (F.last[pr[1]]) done.push(pr[1]); });
+    inPlan = false;
+    resolvePair();
     if (done.indexOf('left') < 0) done.push('left'); if (done.indexOf('right') < 0) done.push('right');
     done = done.filter(function (k) { return views[k] && views[k].Rb; });
     extra.forEach(function (n) {
@@ -271,7 +278,7 @@ var HAIR_CAM_FIT = (function () {
         var okF = f1s <= f0s * (1 - F.faceGain) && f0s > 3;
         Object.assign(rec, { p: pF, f0: f0s, f1: f1s, used: okF && F.apply }); F.last[n] = rec;
         rows.push('  ' + n + ': 원본이 작음(×' + (rawB.ka * rawB.k).toFixed(2) + ') — <b>얼굴 점만</b> · Δyaw ' + pF[0].toFixed(1) + '° Δpitch ' + pF[1].toFixed(1) + '° Δroll ' + pF[2].toFixed(1) + '° 배율 ×' + Math.exp(pF[3]).toFixed(3) + ' 세로 ' + pF[4].toFixed(1) + 'px · 얼굴 어긋남 ' + f0s.toFixed(1) + '→' + f1s.toFixed(1) + 'px → ' + (okF && F.apply ? '<b>적용</b>' : '안 넣음(덜 줄음)'));
-        if (okF && F.apply) applyTo(n, V, pF);
+        if (okF && F.apply) commit(n, V, pF);
         return;
       }
       if (small) { FALLBACK.hit('카메라', n + ' 무늬 맞춤 안 함', '원본이 분석 사진보다 작음(생성·저해상) — 얼굴 점만으로 맞춤도 못 함'); rows.push('  ' + n + ': 원본이 분석 사진보다 작음(×' + (rawB.ka * rawB.k).toFixed(2) + ') — 무늬 맞춤 안 함(생성·저해상 사진)'); return; }
@@ -323,7 +330,23 @@ var HAIR_CAM_FIT = (function () {
         + (fine ? '\n      비교(기록만) 5개 다 풀었다면: Δyaw ' + sg(pAll[0]) + '° Δpitch ' + sg(pAll[1]) + '° Δroll ' + sg(pAll[2]) + '° 배율 ×' + Math.exp(pAll[3]).toFixed(3) + ' 세로 ' + sg(pAll[4]) + 'px' : '')
         + '\n      비교(기록만) 회전만 넣고 세로·배율 뺐다면: 머리 ' + hR.toFixed(1) + 'px · 얼굴 ' + fR.toFixed(1) + 'px · 지금 세로 Δ가 이 사진 가닥을 ' + sg(liftCm, 2) + 'cm 옮김(+ = 위)');
       if (!use) return;
+      commit(n, V, p);
+    }
+    // 좌·우는 짝 판단이 끝날 때까지 보류 — 나머지(360 쌍)는 바로 넣음
+    function commit(n, V, p) {
+      if (F.pair === 'lock' && inPlan && F.views.indexOf(n) >= 0) { pending[n] = { V: V, p: p }; return; }
       applyTo(n, V, p);
+    }
+    function resolvePair() {
+      var names = F.views.filter(function (k) { return views[k] && views[k].Rb; });
+      if (F.pair !== 'lock' || !names.length) return;
+      var all = names.every(function (k) { return pending[k]; });
+      if (all) { names.forEach(function (k) { applyTo(k, pending[k].V, pending[k].p); }); return; }
+      var ok = names.filter(function (k) { return pending[k]; }), no = names.filter(function (k) { return !pending[k]; });
+      if (!ok.length) return;
+      ok.forEach(function (k) { if (F.last[k]) { F.last[k].used = false; F.last[k].pairBlocked = no.slice(); } });
+      FALLBACK.hit('카메라', ok.join('·') + ' 2차 맞춤 짝 묶기로 뺌', no.join('·') + '이(가) 2차에 안 들어가서 ' + ok.join('·') + '도 1차 카메라 그대로(좌우 기준 맞춤 · 예전 HAIR_CAM_FIT.pair=false)');
+      rows.push('  ── 짝 묶기: ' + no.join('·') + ' 안 들어감 → ' + ok.join('·') + '의 2차도 <b>안 넣음</b>(좌우가 같은 1차 기준에 서게 · 끄기 HAIR_CAM_FIT.pair=false)');
     }
     function applyTo(n, V, p) {
       // 헤어 카메라(views)에 넣음
