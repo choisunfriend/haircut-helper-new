@@ -2,8 +2,8 @@
 // 62-strand-select.js (2026-12-08) — 「가닥 선택」 붓으로 가닥 골라 조정하기
 // ============================================================================
 // · 섹션별 조정 → 가닥 선택 조정으로 바꾸는 첫 단계
-// · 조정 화면 아래 패널의 섹션 칩 · 섹션 슬라이더 · 좌/우/정면/후면 전환을 감추고
-//   그 자리에 「가닥 선택하기」 「선택 해제」 「↶ 되돌리기」 「붓 굵기」만 둠
+// · 조정 화면 아래 패널의 섹션 칩 줄 · 좌/우/정면/후면 전환만 감추고(길이·펌 등 조정 컨트롤은 그대로)
+//   그 위에 「가닥 선택하기」 「선택 해제」 「↶ 되돌리기」 「붓 굵기」를 둠
 // · 선택하기를 켜면 한 손가락(마우스) 끌기 = 붓질 → 붓 원 안을 지나는 가닥이 선택됨(노랗게 표시)
 //   두 손가락은 예전처럼 이동·확대 · 붓질 한 번 = 되돌리기 한 칸
 // · 선택된 가닥: STRAND_SELECT.selected() (지금 계산된 가닥 중 선택된 것 배열)
@@ -279,8 +279,8 @@ var STRAND_SELECT = (function () {
   }, true);
 
   // 감출 예전 섹션 UI
-  var LEGACY = ['#screen-adjust #angleSwitch', '#screen-adjust #gySectionBar', '#screen-adjust #gyControls',
-                '#screen-adjust .voice-box', '#screen-adjust .adjust-controls > .btn[onclick="resetSections()"]'];
+  // 섹션 칩 줄 · 좌/우/정면/후면 전환만 감춤 — 길이·펌 등 조정 컨트롤(#gyControls)은 그대로
+  var LEGACY = ['#screen-adjust #angleSwitch', '#screen-adjust #gySectionBar'];
   function showLegacy(v) {
     var st = document.getElementById('strandSelectLegacyCss');
     if (v) { if (st) st.remove(); return; }
