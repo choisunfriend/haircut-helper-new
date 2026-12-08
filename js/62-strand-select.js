@@ -50,12 +50,63 @@ var STRAND_SELECT = (function () {
     m.scene.updateMatrixWorld(true); cam.updateMatrixWorld(true);
     var M = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
       .multiply(hairObject(m).matrixWorld).elements;
-    return function (p) {   // → 화면(client) 좌표
+    var vis = depthVisible(m, rect);
+    return function (p) {   // → 화면(client) 좌표 · 얼굴·두상·앞 가닥에 가려진 점은 null
       var w = M[3] * p.x + M[7] * p.y + M[11] * p.z + M[15];
       if (!(w > 1e-6)) return null;
-      return [rect.left + ((M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12]) / w * 0.5 + 0.5) * rect.width,
-              rect.top + (1 - ((M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13]) / w * 0.5 + 0.5)) * rect.height];
+      var x = rect.left + ((M[0] * p.x + M[4] * p.y + M[8] * p.z + M[12]) / w * 0.5 + 0.5) * rect.width,
+          y = rect.top + (1 - ((M[1] * p.x + M[5] * p.y + M[9] * p.z + M[13]) / w * 0.5 + 0.5)) * rect.height,
+          d = (M[2] * p.x + M[6] * p.y + M[10] * p.z + M[14]) / w * 0.5 + 0.5;
+      if (vis && !vis(x, y, d)) return null;
+      return [x, y];
     };
+  }
+
+  // ---- 가림 판정: 지금 장면을 깊이만 한 번 그려 읽음(얼굴·두상·몸 메쉬 + 앞쪽 가닥) ----------
+  //   점의 깊이가 그 화소의 가장 앞 깊이보다 S.depthEps 넘게 뒤면 가려진 것 → 선택·표시 안 함
+  //   (예전: 가림을 안 봐서 뒤통수 가닥이 얼굴 위로 비쳐 선택되고 노랗게 덮였음)
+  S.occlude = true; S.depthEps = 0.002; S.depthScale = 0.5;
+  var DEPTH = { sig: '', buf: null, w: 0, h: 0, rt: null, mat: null };
+  function depthVisible(m, rect) {
+    if (!S.occlude || typeof THREE === 'undefined' || !THREE.WebGLRenderTarget) return null;
+    try {
+      var cam = m.camera, R = m.renderer;
+      var w = Math.max(16, Math.round(rect.width * S.depthScale)), h = Math.max(16, Math.round(rect.height * S.depthScale));
+      var sig = S.ver + '|' + w + 'x' + h + '|' + cam.matrixWorld.elements.join(',') + '|' + cam.projectionMatrix.elements.join(',') +
+                '|' + m.headGroup.matrixWorld.elements.join(',') + '|' + (state._hair3Dneutral ? 1 : 0);
+      if (sig !== DEPTH.sig || !DEPTH.buf) {
+        if (!DEPTH.rt || DEPTH.w !== w || DEPTH.h !== h) {
+          if (DEPTH.rt) DEPTH.rt.dispose();
+          DEPTH.rt = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, format: THREE.RGBAFormat, type: THREE.UnsignedByteType });
+          DEPTH.buf = new Uint8Array(w * h * 4); DEPTH.w = w; DEPTH.h = h;
+        }
+        if (!DEPTH.mat) DEPTH.mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+        var prevRT = R.getRenderTarget(), prevOv = m.scene.overrideMaterial, prevBg = m.scene.background,
+            prevCol = new THREE.Color(), prevA = R.getClearAlpha();
+        R.getClearColor(prevCol);
+        m.scene.overrideMaterial = DEPTH.mat; m.scene.background = null;
+        R.setRenderTarget(DEPTH.rt); R.setClearColor(0xffffff, 1); R.clear(true, true, true);
+        R.render(m.scene, cam);
+        R.readRenderTargetPixels(DEPTH.rt, 0, 0, w, h, DEPTH.buf);
+        R.setRenderTarget(prevRT); m.scene.overrideMaterial = prevOv; m.scene.background = prevBg; R.setClearColor(prevCol, prevA);
+        DEPTH.sig = sig;
+      }
+      var buf = DEPTH.buf, W = DEPTH.w, H = DEPTH.h, eps = S.depthEps,
+          f0 = (255 / 256) / 16777216, f1 = (255 / 256) / 65536, f2 = (255 / 256) / 256, f3 = 255 / 256;
+      return function (cx, cy, d) {
+        var px = Math.floor((cx - rect.left) / rect.width * W), py = Math.floor((1 - (cy - rect.top) / rect.height) * H);
+        if (px < 0 || py < 0 || px >= W || py >= H) return true;
+        // 1px 이웃 중 가장 뒤 깊이와 비교 — 가닥 자기 자신·옆 가닥 선이 자기를 가리지 않게
+        var best = 0;
+        for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+          var qx = px + ox, qy = py + oy; if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+          var i = (qy * W + qx) * 4;
+          var z = (buf[i] * f0 + buf[i + 1] * f1 + buf[i + 2] * f2 + buf[i + 3] * f3) / 255;   // three unpackRGBAToDepth
+          if (z > best) best = z;
+        }
+        return d <= best + eps;
+      };
+    } catch (e) { return null; }
   }
   function segDist2(px, py, ax, ay, bx, by) {
     var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
