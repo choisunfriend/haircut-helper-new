@@ -161,7 +161,7 @@ var CUSTOMER_UI = (function () {
       var P = pa.array, n = P.length / 3; if (n < 4) return null;
       var key = o.geometry.uuid + ':' + pa.version + ':' + n + ':' + JSON.stringify(cfg.sh) + ':' + cfg.E.a + ',' + cfg.E.b + ',' + cfg.E.c + ',' + cfg.cy;
       if (o.userData._ccS && o.userData._ccS.key === key) return o.userData._ccS;
-      var E = cfg.E, sh = cfg.sh, NA = 24, NP = 18, rho = new Float32Array(n), bin = new Uint16Array(n), bmax = new Float32Array(NA * NP), i;
+      var E = cfg.E, sh = cfg.sh, NA = 36, NP = 18, rho = new Float32Array(n), bin = new Uint16Array(n), bmax = new Float32Array(NA * NP), i;
       for (i = 0; i < n; i++) {
         var x = P[i * 3] / E.a, y = (P[i * 3 + 1] - cfg.cy) / E.b, z = P[i * 3 + 2] / E.c, r = Math.sqrt(x * x + y * y + z * z) || 0.000001;
         var az = Math.atan2(x, z), po = Math.acos(Math.max(-1, Math.min(1, y / r)));
@@ -169,21 +169,21 @@ var CUSTOMER_UI = (function () {
         rho[i] = r; bin[i] = bb; if (r > bmax[bb]) bmax[bb] = r;
       }
       var hx = 0.3, hy = 0.8, hz = 1.5, hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
-      var A = new Float32Array(n), G = new Float32Array(n);
+      var A = new Float32Array(n), G = new Float32Array(n), O = new Uint8Array(n), nOut = 0;   // O: 겉머리(t >= 0.6) 표시
       for (i = 0; i + 1 < n; i += 2) {
         var dx = P[i * 3 + 3] - P[i * 3], dy = P[i * 3 + 4] - P[i * 3 + 1], dz = P[i * 3 + 5] - P[i * 3 + 2], dl = Math.hypot(dx, dy, dz) || 1e-9;
         var ct = (dx * hx + dy * hy + dz * hz) / dl, spv = Math.pow(Math.sqrt(Math.max(0, 1 - ct * ct)), sh.specPow);
         for (var k = i; k < i + 2; k++) {
           var m = bmax[bin[k]], t = m > 1.02 ? Math.max(0, Math.min(1, (rho[k] - 1) / (m - 1))) : 1;
-          A[k] = sh.ao + (1 - sh.ao) * Math.pow(t, 0.8); G[k] = spv * sh.spec * t * t;
+          A[k] = sh.ao + (1 - sh.ao) * Math.pow(t, 0.8); G[k] = spv * sh.spec * t * t; if (t >= 0.6) { O[k] = 1; nOut++; }
         }
       }
       if (n & 1) { A[n - 1] = 1; G[n - 1] = 0; }   // 18번은 짝 없는 마지막 점을 칠하지 않음
-      return (o.userData._ccS = { key: key, a: A, g: G, lumCap: sh.lumCap, n: n });
+      return (o.userData._ccS = { key: key, a: A, g: G, o: O, nOut: nOut, lumCap: sh.lumCap, n: n });
     } catch (e) { return null; }
   }
   // 음영 전 색(T[L]) → 18번 shadeCap·shadeB와 같은 순서로 음영 입힌 색을 out에 씀. step>1 이면 표본만(보상 계산용)
-  function paintShaded(T, Lb, S, out, step) {
+  function paintShaded(T, Lb, S, out, step, outerOnly) {   // outerOnly: 보상 계산 때만 겉머리 정점만 평균
     var n = Lb.length, i, j, cnt = 0, med = [], cap;
     for (i = 0; i < n; i += 7) { j = Lb[i] * 3; med.push((0.299 * T[j] + 0.587 * T[j + 1] + 0.114 * T[j + 2]) / 255); }
     med.sort(function (p, q) { return p - q; }); cap = (med[med.length >> 1] || 0.2) * S.lumCap;
@@ -193,11 +193,13 @@ var CUSTOMER_UI = (function () {
       if (lum > cap && lum > 0) { var f = cap / lum; r *= f; g *= f; b *= f; }
       var a = S.a[i], sp = S.g[i], R = cl8((r * a + sp * 0.85) * 255), Gc = cl8((g * a + sp * 0.8) * 255), B = cl8((b * a + sp * 0.72) * 255);
       if (out) { out[i * 3] = R; out[i * 3 + 1] = Gc; out[i * 3 + 2] = B; }
+      if (outerOnly && !S.o[i]) continue;
       sr += R; sg += Gc; sb += B; cnt++;
     }
     return cnt ? rgbToOklab(sr / cnt, sg / cnt, sb / cnt).L : 0;
   }
-  // 칩 hex → 보상 hex: 음영 뒤 평균 밝기가 칩 밝기와 같아지도록 OKLCH L만 올림(이분법)
+  // 칩 hex → 보상 hex: 음영 뒤 겉머리(t >= 0.6) 평균 밝기가 칩 밝기와 같아지도록 OKLCH L만 올림(이분법, 상한 칩 L + 0.08)
+  // 겉머리 정점이 5% 미만이면 전체 평균
   function compHex(hex, o) {
     try {
       if (!hex || C.shadeMatch === false || typeof gyToOklch !== 'function' || typeof gyFromOklch !== 'function' || typeof dyeLUTFor !== 'function') return hex;
@@ -206,9 +208,9 @@ var CUSTOMER_UI = (function () {
       var mk = hex + '|' + ref + '|' + S.key; o.userData._ccComp = o.userData._ccComp || {};
       if (o.userData._ccComp[mk]) return o.userData._ccComp[mk];
       var tg = gyToOklch(hex); if (!tg) return hex;
-      var Lb = o.userData._ccL, step = Math.max(1, Math.floor(Lb.length / 6000)) | 1;
-      var meas = function (L) { var hx2 = gyFromOklch(L, tg.C, tg.h).hex, T = lutNum(hx2, ref); return T ? { L: paintShaded(T, Lb, S, null, step), hex: hx2 } : null; };
-      var lo = tg.L, hi = Math.min(0.99, tg.L + 0.6), best = meas(lo); if (!best) return hex;
+      var Lb = o.userData._ccL, step = Math.max(1, Math.floor(Lb.length / 6000)) | 1, oo = !!(S.o && S.nOut >= S.n * 0.05);
+      var meas = function (L) { var hx2 = gyFromOklch(L, tg.C, tg.h).hex, T = lutNum(hx2, ref); return T ? { L: paintShaded(T, Lb, S, null, step, oo), hex: hx2 } : null; };
+      var lo = tg.L, hi = Math.min(0.99, tg.L + 0.08), best = meas(lo); if (!best) return hex;
       if (best.L < tg.L) {
         var top = meas(hi);
         if (top && top.L <= tg.L) best = top;   // 끝까지 올려도 모자람 → 가장 밝게
@@ -275,7 +277,8 @@ var CUSTOMER_UI = (function () {
       try {
         saved = {};
         SECTION_ORDER.forEach(function (id) { var sc = state.sections[id]; if (!sc) return; saved[id] = sc.color; if (comp[sc.color]) sc.color = comp[sc.color]; });
-        nu = buildAdjustedHair3DObject();
+        compBusy = true;
+        try { nu = (origBuild || buildAdjustedHair3DObject)(); } finally { compBusy = false; }   // 원래 함수 직접 호출(보상은 위에서 이미 함)
       } finally {
         if (saved) try { SECTION_ORDER.forEach(function (id) { if (state.sections[id] && id in saved) state.sections[id].color = saved[id]; }); } catch (eF) {}   // 칩 hex 즉시 복원
       }
@@ -293,6 +296,31 @@ var CUSTOMER_UI = (function () {
       } else hg.add(nu);
       try { if (typeof HAIR_LOOK !== 'undefined' && HAIR_LOOK.refresh) HAIR_LOOK.refresh(); } catch (e) {}
     } catch (e) { console.warn(TAG + ' 머리 색 다시 그리기 실패', e); }
+  }
+  // (shade2) 18번 등에서 buildAdjustedHair3DObject()를 직접 부르는 경로(3D 재진입·스타일 변경)에도 같은 보상
+  // state.sections[].color를 보상 hex로 바꿔 만든 뒤 try/finally로 칩 hex 즉시 복원. compBusy = 재진입(중복 보상) 방지
+  var origBuild = typeof W.buildAdjustedHair3DObject === 'function' ? W.buildAdjustedHair3DObject : null, compBusy = false;
+  if (origBuild) {
+    W.buildAdjustedHair3DObject = function () {
+      if (compBusy || C.shadeMatch === false) return origBuild.apply(this, arguments);
+      var comp = {}, saved = null, nu, cc = null;
+      try {
+        var hg = model3D && model3D.headGroup, old = hg && hg.getObjectByName('adjustedHair');
+        if (old) { captureBase(); SECTION_ORDER.forEach(function (id) { var c = state.sections[id] && state.sections[id].color; if (hexOk(c) && !comp[c]) comp[c] = compHex(String(c).toUpperCase(), old); }); }
+        cc = curColor();
+      } catch (eC) {}
+      compBusy = true;
+      try {
+        saved = {};
+        SECTION_ORDER.forEach(function (id) { var sc = state.sections[id]; if (!sc) return; saved[id] = sc.color; if (comp[sc.color]) sc.color = comp[sc.color]; });
+        nu = origBuild.apply(this, arguments);
+      } finally {
+        compBusy = false;
+        if (saved) try { SECTION_ORDER.forEach(function (id) { if (state.sections[id] && id in saved) state.sections[id].color = saved[id]; }); } catch (eF) {}   // 칩 hex 즉시 복원
+      }
+      try { if (nu && nu.userData && !nu.userData._ccL) nu.userData._ccBuilt = cc ? (comp[cc] || cc) : null; } catch (eB) {}
+      return nu;
+    };
   }
   function scheduleRebuild(ms) { clearTimeout(rebuildT); rebuildT = setTimeout(rebuildHair, ms); }
   function setAll(hex) {
