@@ -90,6 +90,8 @@ for (const f of files) {
 let assets = 0;
 for (const d of COPY_DIRS) assets += cpdir(path.join(ROOT, d), path.join(OUT, d));
 for (const f of COPY_FILES) if (fs.existsSync(path.join(ROOT, f))) { fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f)); assets++; }
+/* (2026-12-12) js/*.wasm(core.wasm) — 난독화 대상이 아니라 그대로 복사. 빠지면 dist에서 계산 엔진이 안 뜬다(JS 폴백 없음). */
+for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.wasm'))) { fs.copyFileSync(path.join(ROOT, 'js', f), path.join(OUT, 'js', f)); assets++; }
 
 const kb = n => (n / 1024).toFixed(0) + 'KB';
 console.log((PLAIN ? '[빌드·그대로] ' : '[빌드·난독화] ') + files.length + '개 · ' + kb(inB) + ' → ' + kb(outB)

@@ -77,5 +77,7 @@ fs.writeFileSync(path.join(DIST, 'styles.css'), css);
 
 // 4) 정적 자원 그대로
 for(const d of ['assets', 'mediapipe']) if(fs.existsSync(path.join(ROOT, d))) copyDir(path.join(ROOT, d), path.join(DIST, d));
+// 5) js/*.wasm(core.wasm) 그대로 (2026-12-12) — 빠지면 배포본에서 계산 엔진이 안 뜬다(JS 폴백 없음)
+for(const f of fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.wasm'))) fs.copyFileSync(path.join(ROOT, 'js', f), path.join(DIST, 'js', f));
 
 console.log('완료: dist/ · JS ' + (inBytes/1024|0) + 'KB → ' + (outBytes/1024|0) + 'KB · test/·tools/·주석은 안 들어갑니다');
