@@ -1,1 +1,426 @@
-var CUSTOMER_UI=(function(){'use strict';var _0x346290=window,_0x40d4fa='[고객용]';var _0x3716f7=Object['assign']({'on':!![],'waitMs':0x2bf20,'minWaitMs':0x320,'stableMs':0x5dc},_0x346290['CUSTOMER_UI']||{});if(!_0x3716f7['on'])return _0x3716f7;function _0x197031(_0x3148bb,_0x2c520a){try{return typeof uiLang!=='undefined'&&uiLang==='en'?_0x2c520a:_0x3148bb;}catch(_0x587714){return _0x3148bb;}}function _0x1c1149(_0x271bb4){return new Promise(function(_0x1e7247){setTimeout(_0x1e7247,_0x271bb4);});}var _0x5dbbca=_0x346290['navTo'],_0xd027da=![];function _0x3e74be(){var _0x151d19=_0x346290['REGROW'],_0x23674e=[];try{_0x23674e['push'](!!state['hair3Dneutral'],state['specAppliedId']||'',typeof MANNEQUIN!=='undefined'&&MANNEQUIN['on']?0x1:0x0);}catch(_0x32d58d){}try{_0x23674e['push'](_0x151d19?[_0x151d19['on']?0x1:0x0,_0x151d19['building']?0x1:0x0,_0x151d19['model']?(_0x151d19['model']['strands']||[])['length']:0x0,_0x151d19['base']?0x1:0x0]['join']('.'):'-');}catch(_0xaed0d3){}try{_0x23674e['push'](typeof ADJ_CACHE!=='undefined'?ADJ_CACHE['misses']:0x0);}catch(_0x56e5d0){}try{var _0x20b0a7=FLOW_SPEC['nativeState'];_0x23674e['push']((_0x20b0a7['id']||'')+'/'+(_0x20b0a7['pending']||''));}catch(_0x1a6c62){}return _0x23674e['join']('|');}function _0x2957bd(){try{var _0x239d65=document['getElementById']('aiOverlay');return!!(_0x239d65&&!_0x239d65['classList']['contains']('hidden'));}catch(_0x56f265){return![];}}function _0x2abd26(){try{if(!_0x2957bd())return'';var _0x250fba=document['getElementById']('aiOverlayText'),_0x1c46fd=document['getElementById']('aiOverlaySub');return(_0x250fba&&_0x250fba['textContent']||'')+(_0x1c46fd&&_0x1c46fd['textContent']?'\x20·\x20'+_0x1c46fd['textContent']:'');}catch(_0x3d7ec4){return'';}}function _0x3e1c26(_0x322088){try{if(!state['hair3Dneutral'])return![];if(_0x2957bd())return![];var _0x5457f6=_0x346290['REGROW'];if(_0x5457f6&&_0x5457f6['building'])return![];if(_0x322088){if(state['specAppliedId']===_0x322088)return!![];var _0x21a7ac=typeof FLOW_SPEC!=='undefined'&&FLOW_SPEC['nativeState']||null;if(_0x21a7ac&&_0x21a7ac['id']===_0x322088&&!_0x21a7ac['pending'])return!![];if(_0x21a7ac&&_0x21a7ac['pending']!==_0x322088&&_0x21a7ac['fellBack']&&state['specAppliedId'])return!![];return![];}if(_0x5457f6&&_0x5457f6['on'])return!!(_0x5457f6['model']&&_0x5457f6['src']===state['_hair3Dneutral']&&_0x5457f6['base'])||_0x5457f6['failedFor']===state['_hair3Dneutral'];return![];}catch(_0x497438){return!![];}}var _0x4313f1=null;function _0x33f3(_0x467186,_0x557a0a){if(!_0x4313f1){_0x4313f1=document['createElement']('div');_0x4313f1['id']='customerPrepCover';_0x4313f1['style']['cssText']='position:fixed;inset:0;z-index:9300;background:rgba(27,24,22,0.96);color:#F3E9DA;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;';document['body']['appendChild'](_0x4313f1);if(!document['getElementById']('custSpinCss')){var _0x34e7ee=document['createElement']('style');_0x34e7ee['id']='custSpinCss';_0x34e7ee['textContent']='@keyframes\x20custSpin{to{transform:rotate(360deg)}}';document['head']['appendChild'](_0x34e7ee);}}if(!_0x467186){_0x4313f1['style']['display']='none';return;}_0x4313f1['innerHTML']='<div\x20style=\x22width:44px;height:44px;border-radius:50%;border:4px\x20solid\x20rgba(243,233,218,.2);border-top-color:#E0A05A;animation:custSpin\x201s\x20linear\x20infinite;\x22></div>'+'<div\x20style=\x22font-size:17px;font-weight:800;margin-top:18px;\x22>'+(_0x557a0a?_0x197031('지금\x20내\x20머리를\x203D로\x20만드는\x20중…','Building\x20your\x20current\x20hair\x20in\x203D…'):_0x197031('스타일을\x20입히는\x20중…','Applying\x20the\x20style…'))+'</div>'+'<div\x20style=\x22font-size:13.5px;line-height:1.6;opacity:.8;margin-top:10px;max-width:340px;\x22>'+(_0x557a0a?_0x197031('「스타일\x20미적용」은\x20지금\x20내\x20머리를\x20그대로\x20표현해요.\x20사진\x20속\x20머리결을\x20하나하나\x20분석하느라\x20시간이\x20오래\x20걸려요(기기에\x20따라\x201분\x20이상).\x20잠시만\x20기다려\x20주세요.','“No\x20style\x20applied”\x20shows\x20your\x20hair\x20as\x20it\x20is\x20now.\x20Analyzing\x20every\x20strand\x20in\x20your\x20photos\x20takes\x20a\x20while\x20(a\x20minute\x20or\x20more\x20on\x20some\x20devices).\x20Please\x20wait.'):_0x197031('잠시만\x20기다려\x20주세요.','One\x20moment.'))+'</div><div\x20data-el\x20style=\x22font-size:12.5px;opacity:.7;margin-top:14px;\x22></div>';_0x4313f1['style']['display']='flex';}function _0x54b1a5(_0x27af88){try{return!_0x27af88&&!state['specAppliedId'];}catch(_0x56c0f9){return!_0x27af88;}}async function _0x20812a(_0x204010){if(_0xd027da)return;_0xd027da=!![];var _0x30b859=null;try{_0x30b859=state['pendingSpecId']||null;}catch(_0x64d46a){}var _0x2d7408=_0x54b1a5(_0x30b859);_0x33f3(!![],_0x2d7408);try{await _0x5dbbca['call'](_0x204010,'adjust');var _0xde923=Date['now'](),_0x512952='',_0x218596=Date['now'](),_0x424168=_0x4313f1['querySelector']('[data-el]');await _0x1c1149(_0x3716f7['minWaitMs']);while(Date['now']()-_0xde923<_0x3716f7['waitMs']){var _0x51a780=_0x3e74be();if(_0x51a780!==_0x512952){_0x512952=_0x51a780;_0x218596=Date['now']();}if(_0x3e1c26(_0x30b859)&&Date['now']()-_0x218596>=_0x3716f7['stableMs'])break;if(_0x424168)_0x424168['textContent']=_0x2abd26();await _0x1c1149(0xc8);}if(!_0x3e1c26(_0x30b859))console['warn'](_0x40d4fa+'\x20준비\x20대기\x20시간\x20초과('+Math['round']((Date['now']()-_0xde923)/0x3e8)+'초)\x20—\x20그대로\x203D로\x20갑니다\x20·\x20'+_0x3e74be());else console['log'](_0x40d4fa+'\x20준비\x20끝\x20'+Math['round']((Date['now']()-_0xde923)/0x3e8)+'초\x20—\x20'+(_0x30b859?'스타일\x20'+_0x30b859:'스타일\x20없음(다시\x20기른\x20내\x20머리)')+'\x20·\x20'+_0x3e74be());}catch(_0x5587a8){console['warn'](_0x40d4fa+'\x20조정\x20단계\x20실패\x20—\x203D로\x20갑니다',_0x5587a8);}try{return await _0x5dbbca['call'](_0x204010,'model3d');}finally{_0xd027da=![];_0x33f3(![]);}}_0x346290['navTo']=async function(_0x19b505){var _0xf37afe='';try{_0xf37afe=currentScreen;}catch(_0x2a270f){}if(_0x19b505==='adjust'||_0x19b505==='model3d'&&(_0xf37afe==='style'||_0xf37afe==='capture'))return _0x20812a(this);return _0x5dbbca['apply'](this,arguments);};function _0x5893b5(_0x166737){return String(_0x166737)['replace'](/[&<>"]/g,function(_0xdc98ad){return{'&':'&amp;','<':'&lt;','>':'&gt;','\x22':'&quot;'}[_0xdc98ad];});}function _0x280db1(_0x446705){return typeof _0x446705==='string'&&/^#[0-9a-fA-F]{3,8}$/['test'](_0x446705);}var _0x4b305f=![],_0x391efb=0x0;var _0x276310=[{'k':'L','ko':'밝기','en':'Lightness','min':0x0,'max':0x64,'step':0.5,'get':function(_0x4cd248){return _0x4cd248['L']*0x64;}},{'k':'C','ko':'채도','en':'Vividness','min':0x0,'max':0.3,'step':0.005,'get':function(_0x383894){return _0x383894['C'];}},{'k':'h','ko':'색상','en':'Hue','min':0x0,'max':0x168,'step':0x1,'get':function(_0x442228){return _0x442228['h'];}}];function _0x3ae869(){try{for(var _0x3222d1=0x0;_0x3222d1<SECTION_ORDER['length'];_0x3222d1++){var _0x5bce96=state['sections'][SECTION_ORDER[_0x3222d1]];if(_0x5bce96&&_0x280db1(_0x5bce96['color']))return _0x5bce96['color']['toUpperCase']();}}catch(_0x21de23){}return null;}function _0x46b2ba(){var _0x167527=null,_0x580569=![];try{SECTION_ORDER['forEach'](function(_0x4acc4a){var _0x554196=state['sections'][_0x4acc4a],_0x12c985=_0x554196&&_0x554196['color']?String(_0x554196['color'])['toUpperCase']():'';if(_0x167527===null)_0x167527=_0x12c985;else if(_0x167527!==_0x12c985)_0x580569=!![];});}catch(_0x3ecca1){}return _0x580569;}function _0x5b5ca5(){var _0x2ebe8d=_0x3ae869();if(_0x2ebe8d)return _0x2ebe8d;try{var _0x5dee37=state['hairMasks']&&state['hairMasks']['front']&&state['hairMasks']['front']['avgColor'];if(_0x280db1(_0x5dee37))return _0x5dee37['toUpperCase']();}catch(_0x4f32cf){}return'#6B4A2E';}function _0x3cbd92(){try{var _0x39044d=model3D&&model3D['headGroup'];return _0x39044d?_0x39044d['getObjectByName']('adjustedHair'):null;}catch(_0x337cc7){return null;}}function _0x1926c7(_0x179c41){return _0x179c41&&_0x179c41['geometry']&&_0x179c41['geometry']['attributes']&&_0x179c41['geometry']['attributes']['color'];}function _0x1b6e5e(){var _0x21fd62=_0x3cbd92(),_0x2c7495=_0x1926c7(_0x21fd62);if(!_0x2c7495||_0x21fd62['userData']['_ccL']||typeof rgbToOklab!=='function')return;var _0x6e3b9=_0x2c7495['array'],_0x12d0de=_0x6e3b9['length']/0x3,_0x47d55b=new Uint8Array(_0x12d0de),_0x4162a5=new Map();for(var _0x54f967=0x0;_0x54f967<_0x12d0de;_0x54f967++){var _0x2b728b=_0x6e3b9[_0x54f967*0x3]<<0x10|_0x6e3b9[_0x54f967*0x3+0x1]<<0x8|_0x6e3b9[_0x54f967*0x3+0x2],_0x1f5551=_0x4162a5['get'](_0x2b728b);if(_0x1f5551===undefined){_0x1f5551=Math['max'](0x0,Math['min'](0xff,Math['round'](rgbToOklab(_0x6e3b9[_0x54f967*0x3],_0x6e3b9[_0x54f967*0x3+0x1],_0x6e3b9[_0x54f967*0x3+0x2])['L']*0xff)));_0x4162a5['set'](_0x2b728b,_0x1f5551);}_0x47d55b[_0x54f967]=_0x1f5551;}_0x21fd62['userData']['_ccL']=_0x47d55b;_0x21fd62['userData']['_ccK']=new Uint8Array(_0x6e3b9);_0x21fd62['userData']['_ccDye']=_0x3ae869();}function _0x550859(_0x490413){var _0x9ffe5d=_0x1926c7(_0x490413);if(!_0x9ffe5d||!_0x490413['userData']['_ccK'])return;_0x9ffe5d['array']['set'](_0x490413['userData']['_ccK']);_0x9ffe5d['needsUpdate']=!![];_0x490413['userData']['_ccL']=_0x490413['userData']['_ccK']=null;_0x490413['userData']['_ccDye']=undefined;}function _0x289f66(_0x292016,_0x45594a){var _0x1b061c=dyeLUTFor(_0x292016,_0x45594a);if(!_0x1b061c)return null;var _0xfd973a=new Uint8Array(0x300);for(var _0x410c74=0x0;_0x410c74<0x100;_0x410c74++){var _0x34aad4=/(\d+)\D+(\d+)\D+(\d+)/['exec'](_0x1b061c[_0x410c74]);if(_0x34aad4){_0xfd973a[_0x410c74*0x3]=+_0x34aad4[0x1];_0xfd973a[_0x410c74*0x3+0x1]=+_0x34aad4[0x2];_0xfd973a[_0x410c74*0x3+0x2]=+_0x34aad4[0x3];}}return _0xfd973a;}function _0x4a9f2f(_0x48771d){if(_0x3716f7['fastColor']===![])return![];try{var _0x5d2288=_0x3cbd92(),_0x27021b=_0x1926c7(_0x5d2288);if(!_0x27021b||!_0x5d2288['userData']['_ccL'])return![];var _0x18e377=_0x27021b['array'],_0x21e0cc=_0x5d2288['userData']['_ccL'],_0x228eeb=_0x5d2288['userData']['_ccDye'],_0x4c080b,_0x45b197=_0x21e0cc['length'];if(!_0x48771d){if(_0x228eeb)return![];_0x18e377['set'](_0x5d2288['userData']['_ccK']);}else{if(typeof dyeLUTFor!=='function')return![];var _0x3f12fa=_0x228eeb||state['hairMasks']&&state['hairMasks']['front']&&state['hairMasks']['front']['avgColor']||null;var _0x56f84a=_0x289f66(_0x48771d,_0x3f12fa);if(!_0x56f84a)return![];for(_0x4c080b=0x0;_0x4c080b<_0x45b197;_0x4c080b++){var _0x251f0e=_0x21e0cc[_0x4c080b]*0x3;_0x18e377[_0x4c080b*0x3]=_0x56f84a[_0x251f0e];_0x18e377[_0x4c080b*0x3+0x1]=_0x56f84a[_0x251f0e+0x1];_0x18e377[_0x4c080b*0x3+0x2]=_0x56f84a[_0x251f0e+0x2];}}_0x27021b['needsUpdate']=!![];if(_0x5d2288['userData']['_hlGeo'])_0x5d2288['userData']['_hlGeo']=_0x5d2288['geometry']['uuid']+':'+_0x27021b['version'];return!![];}catch(_0x540aa9){return![];}}function _0x1af9be(){try{var _0xdd76b5=model3D&&model3D['headGroup'];if(!_0xdd76b5)return;try{_0x550859(_0xdd76b5['getObjectByName']('adjustedHair'));}catch(_0x33501f){}var _0x417bcc=_0xdd76b5['getObjectByName']('adjustedHair'),_0x3c512f=buildAdjustedHair3DObject();if(!_0x3c512f)return;if(_0x3c512f===_0x417bcc){try{if(typeof HAIR_LOOK!=='undefined'&&HAIR_LOOK['refresh'])HAIR_LOOK['refresh']();}catch(_0x546a4a){}return;}if(_0x417bcc){_0x3c512f['position']['copy'](_0x417bcc['position']);_0x3c512f['quaternion']['copy'](_0x417bcc['quaternion']);_0x3c512f['scale']['copy'](_0x417bcc['scale']);_0x3c512f['visible']=_0x417bcc['visible'];var _0xbfa93f=_0x417bcc['parent']||_0xdd76b5;_0xbfa93f['remove'](_0x417bcc);_0xbfa93f['add'](_0x3c512f);try{_0x417bcc['geometry']&&_0x417bcc['geometry']['dispose']();}catch(_0xbe3fd2){}}else _0xdd76b5['add'](_0x3c512f);try{if(typeof HAIR_LOOK!=='undefined'&&HAIR_LOOK['refresh'])HAIR_LOOK['refresh']();}catch(_0x499c14){}}catch(_0x9d7b90){console['warn'](_0x40d4fa+'\x20머리\x20색\x20다시\x20그리기\x20실패',_0x9d7b90);}}function _0x58a569(_0x48a9ed){clearTimeout(_0x391efb);_0x391efb=setTimeout(_0x1af9be,_0x48a9ed);}function _0x3b70cb(_0x141fe8){try{SECTION_ORDER['forEach'](function(_0x3c0d56){if(state['sections'][_0x3c0d56])state['sections'][_0x3c0d56]['color']=_0x141fe8;});if(_0x141fe8)state['globalColor']=_0x141fe8;}catch(_0x39327b){}}_0x3716f7['setColor']=function(_0x15c368,_0xb9c772){var _0x4392c7=typeof gyNormalizeColor==='function'?gyNormalizeColor(_0x15c368):_0x280db1(_0x15c368)?_0x15c368:null;if(!_0x4392c7)return![];try{_0x1b6e5e();}catch(_0x1e0295){}_0x3b70cb(_0x4392c7['toUpperCase']());_0x258612();var _0x43cf89=_0x4a9f2f(_0x4392c7['toUpperCase']());if(_0xb9c772&&_0x43cf89)clearTimeout(_0x391efb);else _0x58a569(_0x43cf89?0x190:_0xb9c772?0xdc:0x0);return!![];};_0x3716f7['resetColor']=function(){try{_0x1b6e5e();}catch(_0x490837){}_0x3b70cb(null);_0x258612();_0x58a569(_0x4a9f2f(null)?0x190:0x0);};var _0x29c2da=0x70;function _0x424023(){return _0x29c2da;}(function(){if(document['getElementById']('custRackCss'))return;var _0x83b089=document['createElement']('style');_0x83b089['id']='custRackCss';_0x83b089['textContent']='.bb-rack{width:'+_0x29c2da+'px;max-width:'+_0x29c2da+'px;}'+'.bb-rack\x20button,.bb-rack\x20.bb-buy{width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'+'.soft-stage\x20.bb-rack\x20button.on,.bb-rack\x20button.on{background:var(--accent);color:#1B1816;}';document['head']['appendChild'](_0x83b089);}());function _0x19e2d5(){var _0x41f9e4=document['getElementById']('customerColorCard');if(_0x41f9e4)return _0x41f9e4;var _0x40b30c=document['getElementById']('model3dViewport');if(!_0x40b30c)return null;_0x41f9e4=document['createElement']('div');_0x41f9e4['id']='customerColorCard';_0x40b30c['appendChild'](_0x41f9e4);return _0x41f9e4;}function _0x38f0e7(){return'position:absolute;left:10px;bottom:12px;z-index:15;background:rgba(30,26,22,0.86);color:#f3e9da;border-radius:12px;'+'font-size:12px;line-height:1.4;box-shadow:0\x204px\x2018px\x20rgba(0,0,0,0.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';}function _0x2e761a(){var _0x49a212=_0x19e2d5();if(!_0x49a212)return;var _0x2dc516=_0x5b5ca5(),_0x4c9c5e=!!_0x3ae869();if(!_0x4b305f){_0x49a212['style']['cssText']=_0x38f0e7()+'width:'+_0x424023()+'px;padding:8px\x2010px;cursor:pointer;';_0x49a212['innerHTML']='<div\x20style=\x22font-weight:800;margin-bottom:5px;\x22>'+_0x5893b5(_0x197031('헤어\x20컬러','Hair\x20color'))+'\x20▴</div>'+'<div\x20style=\x22display:flex;align-items:center;gap:6px;\x22><span\x20style=\x22flex:none;width:18px;height:18px;border-radius:5px;border:1px\x20solid\x20rgba(255,255,255,0.3);background:'+_0x5893b5(_0x2dc516)+'\x22></span>'+'<span\x20style=\x22font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;\x22>'+_0x5893b5(_0x4c9c5e?_0x46b2ba()?_0x197031('섹션별','Mixed'):_0x2dc516:_0x197031('원래\x20색','Natural'))+'</span></div>';_0x49a212['onclick']=function(){_0x4b305f=!![];_0x2e761a();};return;}_0x49a212['onclick']=null;_0x49a212['style']['cssText']=_0x38f0e7()+'width:min(320px,\x20calc(100%\x20-\x2020px));padding:12px\x2014px;max-height:calc(100%\x20-\x2024px);overflow-y:auto;';var _0x15d34e=(typeof gyToOklch==='function'?gyToOklch(_0x2dc516):null)||{'L':0.45,'C':0.05,'h':0x3c};var _0x4692f0='<div\x20style=\x22display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;\x22>'+'<b\x20style=\x22font-size:14px;\x22>'+_0x5893b5(_0x197031('헤어\x20컬러','Hair\x20color'))+'</b>'+'<button\x20type=\x22button\x22\x20data-cc=\x22close\x22\x20style=\x22background:none;border:none;color:#f3e9da;font-size:16px;cursor:pointer;padding:2px\x206px;\x22>▾</button></div>';_0x4692f0+='<div\x20style=\x22display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;\x22>';(typeof GYEOL_COLORS!=='undefined'?GYEOL_COLORS:[])['forEach'](function(_0x41814d){var _0x5f13d4=_0x4c9c5e&&_0x41814d['toUpperCase']()===_0x2dc516;_0x4692f0+='<span\x20data-cc-sw=\x22'+_0x5893b5(_0x41814d)+'\x22\x20style=\x22width:28px;height:28px;border-radius:7px;cursor:pointer;background:'+_0x5893b5(_0x41814d)+';border:2px\x20solid\x20'+(_0x5f13d4?'#E8A65E':'rgba(255,255,255,0.2)')+';\x22></span>';});_0x4692f0+='</div>';_0x276310['forEach'](function(_0x113585){_0x4692f0+='<div\x20style=\x22margin:6px\x200;\x22><div\x20style=\x22display:flex;justify-content:space-between;opacity:.85;\x22><span>'+_0x5893b5(_0x197031(_0x113585['ko'],_0x113585['en']))+'</span></div>'+'<input\x20type=\x22range\x22\x20data-cc-ax=\x22'+_0x113585['k']+'\x22\x20min=\x22'+_0x113585['min']+'\x22\x20max=\x22'+_0x113585['max']+'\x22\x20step=\x22'+_0x113585['step']+'\x22\x20value=\x22'+_0x113585['get'](_0x15d34e)+'\x22\x20style=\x22width:100%;accent-color:#C98B4F;\x22></div>';});_0x4692f0+='<div\x20style=\x22display:flex;align-items:center;gap:8px;margin-top:8px;\x22>'+'<span\x20data-cc-chip\x20style=\x22flex:none;width:24px;height:24px;border-radius:6px;border:1px\x20solid\x20rgba(255,255,255,0.3);background:'+_0x5893b5(_0x2dc516)+'\x22></span>'+'<b\x20data-cc-hex\x20style=\x22flex:1;\x22>'+_0x5893b5(_0x4c9c5e?_0x2dc516:_0x197031('원래\x20색','Natural'))+'</b>'+'<button\x20type=\x22button\x22\x20data-cc=\x22reset\x22\x20style=\x22font-size:11px;padding:5px\x209px;border-radius:8px;border:1px\x20solid\x20rgba(255,255,255,0.25);background:transparent;color:#f3e9da;cursor:pointer;\x22>'+_0x5893b5(_0x197031('원래\x20색으로','Reset'))+'</button></div>';_0x4692f0+='<div\x20style=\x22opacity:.6;font-size:11px;margin-top:8px;\x22>'+_0x5893b5(_0x197031('화면\x20색은\x20참고용이에요\x20—\x20실제\x20발색은\x20모발\x20상태에\x20따라\x20달라요','Screen\x20color\x20is\x20a\x20guide\x20—\x20actual\x20results\x20depend\x20on\x20your\x20hair'))+'</div>';_0x49a212['innerHTML']=_0x4692f0;_0x49a212['querySelector']('[data-cc=\x22close\x22]')['onclick']=function(_0x3b70eb){_0x3b70eb['stopPropagation']();_0x4b305f=![];_0x2e761a();};_0x49a212['querySelector']('[data-cc=\x22reset\x22]')['onclick']=function(){_0x3716f7['resetColor']();_0x2e761a();};Array['prototype']['forEach']['call'](_0x49a212['querySelectorAll']('[data-cc-sw]'),function(_0x552f40){_0x552f40['onclick']=function(){_0x3716f7['setColor'](_0x552f40['getAttribute']('data-cc-sw'));_0x2e761a();};});function _0x46daf6(_0x4759d4){var _0xbe5631={};Array['prototype']['forEach']['call'](_0x49a212['querySelectorAll']('[data-cc-ax]'),function(_0x2f68eb){_0xbe5631[_0x2f68eb['getAttribute']('data-cc-ax')]=+_0x2f68eb['value'];});if(typeof gyFromOklch!=='function')return;var _0x1fa546=gyFromOklch(_0xbe5631['L']/0x64,_0xbe5631['C'],_0xbe5631['h']);_0x3716f7['setColor'](_0x1fa546['hex'],_0x4759d4);}Array['prototype']['forEach']['call'](_0x49a212['querySelectorAll']('[data-cc-ax]'),function(_0x5305ae){_0x5305ae['oninput']=function(){_0x46daf6(!![]);};_0x5305ae['onchange']=function(){_0x46daf6(![]);};});}function _0x258612(){var _0x2ecd58=document['getElementById']('customerColorCard');if(!_0x2ecd58)return;var _0x378e7f=_0x5b5ca5(),_0x2e55f9=!!_0x3ae869();var _0x5f1af2=_0x2ecd58['querySelector']('[data-cc-chip]'),_0x186deb=_0x2ecd58['querySelector']('[data-cc-hex]');if(_0x5f1af2)_0x5f1af2['style']['background']=_0x378e7f;if(_0x186deb)_0x186deb['textContent']=_0x2e55f9?_0x378e7f:_0x197031('원래\x20색','Natural');if(!_0x4b305f)_0x2e761a();}_0x3716f7['refreshColor']=function(){_0x4b305f=![];_0x2e761a();};function _0x188d82(){[0x12c,0x5dc,0xfa0]['forEach'](function(_0x4c322f){setTimeout(function(){try{if(currentScreen==='model3d'&&!_0x4b305f)_0x2e761a();}catch(_0x2e49df){}},_0x4c322f);});}if(typeof _0x346290['setupModel3DScreen']==='function'){var _0x24cf0a=_0x346290['setupModel3DScreen'];_0x346290['setupModel3DScreen']=function(){var _0x316492=_0x24cf0a['apply'](this,arguments);_0x4b305f=![];_0x188d82();return _0x316492;};}if(typeof _0x346290['applyStyleSpecAndRender']==='function'){var _0x34d50a=_0x346290['applyStyleSpecAndRender'];_0x346290['applyStyleSpecAndRender']=function(){var _0x437171=_0x34d50a['apply'](this,arguments);_0x188d82();return _0x437171;};}if(typeof _0x346290['selectNoStyle']==='function'){var _0x8f4d66=_0x346290['selectNoStyle'];_0x346290['selectNoStyle']=function(){var _0x538426=_0x8f4d66['apply'](this,arguments);try{if(typeof showToast==='function')showToast(_0x197031('지금\x20내\x20머리를\x20그대로\x20표현해요\x20—\x20분석\x20때문에\x203D까지\x20시간이\x20오래\x20걸려요','Shows\x20your\x20hair\x20as\x20it\x20is\x20now\x20—\x20analysis\x20makes\x203D\x20take\x20a\x20while'));}catch(_0x36ea08){}return _0x538426;};}function _0x21f534(){['salonUploadBtn','nav-adjust','nav-result','treatSpecBtnAdjust','treatSpecBtn3D','strandDebugToggle','diagInfoToggle','segStatus']['forEach'](function(_0x474274){var _0x19bdf9=document['getElementById'](_0x474274);if(_0x19bdf9)_0x19bdf9['style']['display']='none';});}if(document['readyState']==='loading')document['addEventListener']('DOMContentLoaded',_0x21f534);else _0x21f534();setTimeout(_0x21f534,0x5dc);try{var _0x5731f8=new MutationObserver(function(){var _0x44b24f=document['getElementById']('salonUploadBtn');if(_0x44b24f&&_0x44b24f['style']['display']!=='none')_0x44b24f['style']['display']='none';});_0x5731f8['observe'](document['body'],{'childList':!![],'subtree':!![]});}catch(_0x187171){}try{if(typeof I18N==='object'&&I18N){I18N['헤어\x20컬러']='Hair\x20color';I18N['원래\x20색으로']='Reset';I18N['원래\x20색']='Natural';I18N['←\x20스타일']='←\x20Style';I18N['스타일을\x20입히는\x20중…']='Applying\x20the\x20style…';}}catch(_0x524e41){}console['log'](_0x40d4fa+'\x20설치\x20—\x20촬영\x20→\x20스타일\x20→\x203D\x20·\x203D\x20왼쪽\x20아래\x20컬러\x20카드\x20·\x20끄기\x20CUSTOMER_UI.on=false');return _0x3716f7;}());
+// ============================================================================
+// 48-customer.js (2026-11-24) — 고객용 배포본 전용 (원본 index.html에는 넣지 않음)
+// ============================================================================
+// · 단계: 촬영 → 스타일 → 3D (조정·결과 단계 없음)
+//   스타일 화면 [다음 →](navTo('adjust'))은 가림막 아래에서 조정 단계를 한 번 거쳐 스펙을 건 뒤 3D로 바로 감.
+//   스펙을 거는 곳이 조정 화면 진입(setupAdjustScreen)이라 그 단계를 빼면 스타일이 안 걸리기 때문.
+// · 3D 결과 화면 왼쪽 아래: 헤어 컬러 카드 — 접으면 옆 버튼 폭(색 하나) · 펼치면 스와치·밝기/채도/색상·원래 색
+// · 디자이너 기능 숨김: 「미용실에 올리기」
+// 끄기: CUSTOMER_UI.on = false (새로고침)
+// ============================================================================
+var CUSTOMER_UI = (function () {
+  'use strict';
+  var W = window, TAG = '[고객용]';
+  var C = Object.assign({ on: true, waitMs: 180000, minWaitMs: 800, stableMs: 1500 }, W.CUSTOMER_UI || {});
+  if (!C.on) return C;
+  function L(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang === 'en' ? en : ko; } catch (e) { return ko; } }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  // ---- 단계: 조정을 숨기고 3D로 ------------------------------------------------------------------
+  // 조정 화면에 들어가야 도는 계산이 있음 — 고른 스타일 걸기(setupAdjustScreen) · 스타일 없음이면 "다시 기르기"(REGROW)·기준 재기.
+  // 다시 기르기는 조정 화면에 있을 때만 시작되고(17b _afterSetupAdjust · setTimeout 0) 폰에서 수십 초 걸림.
+  // 그래서 조정 화면을 덮개 아래 그대로 열어 두고, ① 할 일이 끝났고 ② 상태가 1.5초 동안 그대로일 때 3D로 넘김.
+  var origNav = W.navTo, busy = false;
+  function sig() {
+    var R = W.REGROW, a = [];
+    try { a.push(!!state.hair3Dneutral, state.specAppliedId || '', typeof MANNEQUIN !== 'undefined' && MANNEQUIN.on ? 1 : 0); } catch (e) {}
+    try { a.push(R ? [R.on ? 1 : 0, R.building ? 1 : 0, R.model ? (R.model.strands || []).length : 0, R.base ? 1 : 0].join('.') : '-'); } catch (e) {}
+    try { a.push(typeof ADJ_CACHE !== 'undefined' ? ADJ_CACHE.misses : 0); } catch (e) {}
+    try { var N = FLOW_SPEC.nativeState; a.push((N.id || '') + '/' + (N.pending || '')); } catch (e) {}
+    return a.join('|');
+  }
+  function aiBusy() { try { var a = document.getElementById('aiOverlay'); return !!(a && !a.classList.contains('hidden')); } catch (e) { return false; } }
+  function aiText() { try { if (!aiBusy()) return ''; var t = document.getElementById('aiOverlayText'), u = document.getElementById('aiOverlaySub'); return ((t && t.textContent) || '') + (u && u.textContent ? ' · ' + u.textContent : ''); } catch (e) { return ''; } }
+  function done(pend) {
+    try {
+      if (!state.hair3Dneutral) return false;
+      if (aiBusy()) return false;                                  // 앱 자체 진행 덮개(다시 기르기 % 등)가 떠 있으면 아직
+      var R = W.REGROW;
+      if (R && R.building) return false;
+      if (pend) {
+        if (state.specAppliedId === pend) return true;
+        // 제 머리 바탕 스타일(spec.base='regrown') — 마네킹을 안 켜서 specAppliedId 대신 FLOW_SPEC.nativeState에 적힘
+        var N = (typeof FLOW_SPEC !== 'undefined' && FLOW_SPEC.nativeState) || null;
+        if (N && N.id === pend && !N.pending) return true;
+        if (N && N.pending !== pend && N.fellBack && state.specAppliedId) return true;   // 마네킹 방식으로 떨어져 걸림
+        return false;
+      }
+      // 스타일 없음 = 다시 기른 내 머리 + 기준까지 들어가야 끝(못 길렀으면 failedFor로 끝)
+      if (R && R.on) return !!(R.model && R.src === state._hair3Dneutral && R.base) || R.failedFor === state._hair3Dneutral;
+      // (2026-12-07) 새 엔진은 다시 기르기를 끔(17b REGROW.sync want=false · lift0만 그림) — 기를 것이 없으니 사진 3D가 있으면 끝.
+      //   예전: 여기서 false → 3분(waitMs) 동안 덮개가 계속 돎
+      return true;
+    } catch (e) { return true; }
+  }
+  var cov = null;
+  function cover(show, noStyle) {
+    if (!cov) {
+      cov = document.createElement('div'); cov.id = 'customerPrepCover';
+      cov.style.cssText = 'position:fixed;inset:0;z-index:9300;background:rgba(27,24,22,0.96);color:#F3E9DA;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;';
+      document.body.appendChild(cov);
+      if (!document.getElementById('custSpinCss')) { var st = document.createElement('style'); st.id = 'custSpinCss'; st.textContent = '@keyframes custSpin{to{transform:rotate(360deg)}}'; document.head.appendChild(st); }
+    }
+    if (!show) { cov.style.display = 'none'; return; }
+    cov.innerHTML = '<div style="width:44px;height:44px;border-radius:50%;border:4px solid rgba(243,233,218,.2);border-top-color:#E0A05A;animation:custSpin 1s linear infinite;"></div>'
+      + '<div style="font-size:17px;font-weight:800;margin-top:18px;">' + (noStyle ? L('지금 내 머리를 3D로 만드는 중…', 'Building your current hair in 3D…') : L('스타일을 입히는 중…', 'Applying the style…')) + '</div>'
+      + '<div style="font-size:13.5px;line-height:1.6;opacity:.8;margin-top:10px;max-width:340px;">'
+      + (noStyle ? L('「스타일 미적용」은 지금 내 머리를 그대로 표현해요. 사진 속 머리결을 하나하나 분석하느라 시간이 오래 걸려요(기기에 따라 1분 이상). 잠시만 기다려 주세요.',
+                     '“No style applied” shows your hair as it is now. Analyzing every strand in your photos takes a while (a minute or more on some devices). Please wait.')
+                 : L('잠시만 기다려 주세요.', 'One moment.'))
+      + '</div><div data-el style="font-size:12.5px;opacity:.7;margin-top:14px;"></div>';
+    cov.style.display = 'flex';
+  }
+  function noStyleNow(pend) { try { return !pend && !state.specAppliedId; } catch (e) { return !pend; } }
+  async function prepThen3D(self) {
+    if (busy) return;
+    busy = true;
+    var pend = null; try { pend = state.pendingSpecId || null; } catch (e) {}
+    var noStyle = noStyleNow(pend);
+    cover(true, noStyle);
+    try {
+      await origNav.call(self, 'adjust');
+      var t0 = Date.now(), last = '', since = Date.now(), elT = cov.querySelector('[data-el]');
+      await sleep(C.minWaitMs);                                   // 다시 기르기가 시작될 틈(setTimeout 0 + 첫 조각)
+      while (Date.now() - t0 < C.waitMs) {
+        var g = sig();
+        if (g !== last) { last = g; since = Date.now(); }
+        if (done(pend) && Date.now() - since >= C.stableMs) break;
+        if (elT) elT.textContent = aiText();   // 진행 단계만(걸린 초는 안 보임 — 저사양에서 더 길게 느껴짐)
+        await sleep(200);
+      }
+      if (!done(pend)) console.warn(TAG + ' 준비 대기 시간 초과(' + Math.round((Date.now() - t0) / 1000) + '초) — 그대로 3D로 갑니다 · ' + sig());
+      else console.log(TAG + ' 준비 끝 ' + Math.round((Date.now() - t0) / 1000) + '초 — ' + (pend ? '스타일 ' + pend : '스타일 없음(다시 기른 내 머리)') + ' · ' + sig());
+    } catch (e) { console.warn(TAG + ' 조정 단계 실패 — 3D로 갑니다', e); }
+    try { return await origNav.call(self, 'model3d'); }
+    finally { busy = false; cover(false); }
+  }
+  W.navTo = async function (name) {
+    var from = ''; try { from = currentScreen; } catch (e) {}
+    // 스타일 화면의 [3D로 보기](= navTo('adjust')) · 아래 3D 탭을 스타일/촬영 화면에서 누른 경우 → 조정 단계를 거쳐 3D로
+    if (name === 'adjust' || (name === 'model3d' && (from === 'style' || from === 'capture'))) return prepThen3D(this);
+    return origNav.apply(this, arguments);
+  };
+
+  // ---- 헤어 컬러 카드 (접힘 = 색 하나 · 펼침 = 조정) ----------------------------------------------
+  // 조정 화면 컬러 그룹(06 gyColorEditor)의 "머리 전체" 부분만 고객용으로 — 스와치 + 밝기·채도·색상(OKLCH) + 원래 색.
+  // 색은 sec.color(섹션 여섯 개)에 그대로 적음 → 3D 머리 오브젝트만 다시 만들어 바꿔 끼움(장면 전체를 다시 만들지 않음).
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function hexOk(h) { return typeof h === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(h); }
+  var open = false, rebuildT = 0;
+  var AX = [
+    { k: 'L', ko: '밝기', en: 'Lightness', min: 0, max: 100, step: 0.5, get: function (o) { return o.L * 100; } },
+    { k: 'C', ko: '채도', en: 'Vividness', min: 0, max: 0.3, step: 0.005, get: function (o) { return o.C; } },
+    { k: 'h', ko: '색상', en: 'Hue', min: 0, max: 360, step: 1, get: function (o) { return o.h; } }
+  ];
+  function curColor() {   // 지금 걸린 색(섹션마다 다르면 첫 색) · 없으면 null
+    try { for (var i = 0; i < SECTION_ORDER.length; i++) { var s = state.sections[SECTION_ORDER[i]]; if (s && hexOk(s.color)) return s.color.toUpperCase(); } } catch (e) {}
+    return null;
+  }
+  function mixed() {
+    var c = null, m = false;
+    try { SECTION_ORDER.forEach(function (id) { var s = state.sections[id], v = s && s.color ? String(s.color).toUpperCase() : ''; if (c === null) c = v; else if (c !== v) m = true; }); } catch (e) {}
+    return m;
+  }
+  function shownColor() {   // 아무 색도 안 걸렸으면 사진 머리 평균색(표시용)
+    var c = curColor(); if (c) return c;
+    try { var a = state.hairMasks && state.hairMasks.front && state.hairMasks.front.avgColor; if (hexOk(a)) return a.toUpperCase(); } catch (e) {}
+    return '#6B4A2E';
+  }
+  /* (2026-11-25 fastcolor) 컬러 미리보기 — 사용자: "컬러 바꾸는 건 노트북에서도 버벅대네"
+   *  실측: 색을 바꿀 때마다 18번 완성본을 처음부터 다시 만듦(가닥 27180 · 매번 ≈1초 · 몸 늘어뜨리기 +50~140ms).
+   *  고침: 슬라이더를 끄는 동안·견본을 누른 순간에는 모양을 그대로 두고 지금 3D 머리의 정점 색만 바꿈(미리보기).
+   *    염색 LUT(09 dyeLUTFor)는 사진 픽셀 밝기(OKLab L) 하나로 색을 정하므로, 처음 색일 때 정점마다 L을 떠 두고
+   *    새 염색색의 LUT로 바로 칠함(기준 밝기 = 그때 색이 염색이면 그 염색색 · 아니면 사진 평균 머리색).
+   *    음영·광택이 이미 섞인 색에서 뜬 L이라 정확한 결과와 조금 다를 수 있음 → 손을 떼면(onchange)·견본은 잠시 뒤 정확히 다시 만듦.
+   *  다시 만들기 전에 떠 둔 원래 색을 버퍼에 되돌려 둠(같은 버퍼를 18번 캐시가 같이 쓰므로).
+   *  끄기 CUSTOMER_UI.fastColor=false */
+  function hairObj3D() { try { var hg = model3D && model3D.headGroup; return hg ? hg.getObjectByName('adjustedHair') : null; } catch (e) { return null; } }
+  function colAttr(o) { return o && o.geometry && o.geometry.attributes && o.geometry.attributes.color; }
+  /* (2026-12-12 shade) 칩 색 = 3D 결과 — 사용자: "칩 색이 원래 색감이면 3D 결과(음영 포함)가 이 색이랑 맞아야"
+   *  정식 3D는 18번 Job.shadeA/shadeCap/shadeB가 음영(밝기 상한 · AO · 광택)을 입혀 칩보다 어두웠음(0.4초 뒤 어두워짐).
+   *  18번은 그대로 두고, 3D를 그리는 순간에만 '보상 hex'(색상·채도 그대로, 밝기만 올림)를 넘겨
+   *  음영을 거친 평균 톤(OKLab L)이 칩 색과 같게 함. 화면·넘버·state.sections[].color 는 칩 hex 그대로.
+   *  미리보기도 같은 보상 hex + 18번과 같은 음영으로 칠해 0.4초 전·후가 같음.
+   *  음영 계산은 18번 shadeA/shadeCap/shadeB를 그대로 옮긴 것(18번이 바뀌면 여기도 맞출 것).
+   *  끄기 CUSTOMER_UI.shadeMatch=false */
+  function cl8(x) { return x >= 255 ? 255 : x > 0 ? Math.round(x) : 0; }
+  function shadeCfg() {
+    try {
+      var SB = W.STYLE_BASE, sh = SB && SB.on && ((SB.active && SB.active.shade) || SB.shade);
+      if (!sh || typeof SB._shade !== 'function') return null;
+      var E = getHeadEllipsoid(); if (!E) return null;
+      return { sh: sh, E: E, cy: (typeof SCALP_CENTER_Y !== 'undefined' ? SCALP_CENTER_Y : 0.15) };
+    } catch (e) { return null; }
+  }
+  // 정점마다 AO 배수(a)·광택(g) — 18번 shadeA(구역별 바깥쪽 정도) + shadeB(가닥 방향 광택)와 같은 식
+  function shadeTerms(o) {
+    if (C.shadeMatch === false) return null;
+    try {
+      var pa = o && o.geometry && o.geometry.attributes && o.geometry.attributes.position; if (!pa) return null;
+      var cfg = shadeCfg(); if (!cfg) return null;
+      var P = pa.array, n = P.length / 3; if (n < 4) return null;
+      var key = o.geometry.uuid + ':' + pa.version + ':' + n + ':' + JSON.stringify(cfg.sh) + ':' + cfg.E.a + ',' + cfg.E.b + ',' + cfg.E.c + ',' + cfg.cy;
+      if (o.userData._ccS && o.userData._ccS.key === key) return o.userData._ccS;
+      var E = cfg.E, sh = cfg.sh, NA = 24, NP = 18, rho = new Float32Array(n), bin = new Uint16Array(n), bmax = new Float32Array(NA * NP), i;
+      for (i = 0; i < n; i++) {
+        var x = P[i * 3] / E.a, y = (P[i * 3 + 1] - cfg.cy) / E.b, z = P[i * 3 + 2] / E.c, r = Math.sqrt(x * x + y * y + z * z) || 0.000001;
+        var az = Math.atan2(x, z), po = Math.acos(Math.max(-1, Math.min(1, y / r)));
+        var bb = Math.min(NP - 1, po / Math.PI * NP | 0) * NA + Math.min(NA - 1, (az + Math.PI) / (2 * Math.PI) * NA | 0);
+        rho[i] = r; bin[i] = bb; if (r > bmax[bb]) bmax[bb] = r;
+      }
+      var hx = 0.3, hy = 0.8, hz = 1.5, hl = Math.hypot(hx, hy, hz); hx /= hl; hy /= hl; hz /= hl;
+      var A = new Float32Array(n), G = new Float32Array(n);
+      for (i = 0; i + 1 < n; i += 2) {
+        var dx = P[i * 3 + 3] - P[i * 3], dy = P[i * 3 + 4] - P[i * 3 + 1], dz = P[i * 3 + 5] - P[i * 3 + 2], dl = Math.hypot(dx, dy, dz) || 1e-9;
+        var ct = (dx * hx + dy * hy + dz * hz) / dl, spv = Math.pow(Math.sqrt(Math.max(0, 1 - ct * ct)), sh.specPow);
+        for (var k = i; k < i + 2; k++) {
+          var m = bmax[bin[k]], t = m > 1.02 ? Math.max(0, Math.min(1, (rho[k] - 1) / (m - 1))) : 1;
+          A[k] = sh.ao + (1 - sh.ao) * Math.pow(t, 0.8); G[k] = spv * sh.spec * t * t;
+        }
+      }
+      if (n & 1) { A[n - 1] = 1; G[n - 1] = 0; }   // 18번은 짝 없는 마지막 점을 칠하지 않음
+      return (o.userData._ccS = { key: key, a: A, g: G, lumCap: sh.lumCap, n: n });
+    } catch (e) { return null; }
+  }
+  // 음영 전 색(T[L]) → 18번 shadeCap·shadeB와 같은 순서로 음영 입힌 색을 out에 씀. step>1 이면 표본만(보상 계산용)
+  function paintShaded(T, Lb, S, out, step) {
+    var n = Lb.length, i, j, cnt = 0, med = [], cap;
+    for (i = 0; i < n; i += 7) { j = Lb[i] * 3; med.push((0.299 * T[j] + 0.587 * T[j + 1] + 0.114 * T[j + 2]) / 255); }
+    med.sort(function (p, q) { return p - q; }); cap = (med[med.length >> 1] || 0.2) * S.lumCap;
+    var sr = 0, sg = 0, sb = 0;
+    for (i = 0; i < n; i += step) {
+      j = Lb[i] * 3; var r = T[j] / 255, g = T[j + 1] / 255, b = T[j + 2] / 255, lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum > cap && lum > 0) { var f = cap / lum; r *= f; g *= f; b *= f; }
+      var a = S.a[i], sp = S.g[i], R = cl8((r * a + sp * 0.85) * 255), Gc = cl8((g * a + sp * 0.8) * 255), B = cl8((b * a + sp * 0.72) * 255);
+      if (out) { out[i * 3] = R; out[i * 3 + 1] = Gc; out[i * 3 + 2] = B; }
+      sr += R; sg += Gc; sb += B; cnt++;
+    }
+    return cnt ? rgbToOklab(sr / cnt, sg / cnt, sb / cnt).L : 0;
+  }
+  // 칩 hex → 보상 hex: 음영 뒤 평균 밝기가 칩 밝기와 같아지도록 OKLCH L만 올림(이분법)
+  function compHex(hex, o) {
+    try {
+      if (!hex || C.shadeMatch === false || typeof gyToOklch !== 'function' || typeof gyFromOklch !== 'function' || typeof dyeLUTFor !== 'function') return hex;
+      o = o || hairObj3D(); var S = shadeTerms(o); if (!S || !o.userData._ccL || o.userData._ccL.length !== S.n) return hex;
+      var ref = o.userData._ccDye || (state.hairMasks && state.hairMasks.front && state.hairMasks.front.avgColor) || null;
+      var mk = hex + '|' + ref + '|' + S.key; o.userData._ccComp = o.userData._ccComp || {};
+      if (o.userData._ccComp[mk]) return o.userData._ccComp[mk];
+      var tg = gyToOklch(hex); if (!tg) return hex;
+      var Lb = o.userData._ccL, step = Math.max(1, Math.floor(Lb.length / 6000)) | 1;
+      var meas = function (L) { var hx2 = gyFromOklch(L, tg.C, tg.h).hex, T = lutNum(hx2, ref); return T ? { L: paintShaded(T, Lb, S, null, step), hex: hx2 } : null; };
+      var lo = tg.L, hi = Math.min(0.99, tg.L + 0.6), best = meas(lo); if (!best) return hex;
+      if (best.L < tg.L) {
+        var top = meas(hi);
+        if (top && top.L <= tg.L) best = top;   // 끝까지 올려도 모자람 → 가장 밝게
+        else for (var it = 0; it < 9; it++) { var mid = (lo + hi) / 2, r = meas(mid); if (!r) break; if (r.L < tg.L) lo = mid; else { hi = mid; best = r; } }
+      }
+      var out = String(best.hex).toUpperCase();
+      return (o.userData._ccComp[mk] = out);
+    } catch (e) { return hex; }
+  }
+  function captureBase() {
+    var o = hairObj3D(), ca = colAttr(o); if (!ca || o.userData._ccL || typeof rgbToOklab !== 'function') return;
+    var K = ca.array, n = K.length / 3, Lb = new Uint8Array(n), memo = new Map();
+    var S = shadeTerms(o);   // (shade) 18번 음영을 거꾸로 빼고 음영 전 색에서 L을 뜸 — 정식 LUT 기준과 같게
+    for (var i = 0; i < n; i++) {
+      var r = K[i * 3], g = K[i * 3 + 1], b = K[i * 3 + 2];
+      if (S) { var a = S.a[i] || 1, sp = S.g[i]; r = cl8((r / 255 - sp * 0.85) / a * 255); g = cl8((g / 255 - sp * 0.8) / a * 255); b = cl8((b / 255 - sp * 0.72) / a * 255); }
+      var key = (r << 16) | (g << 8) | b, v = memo.get(key);
+      if (v === undefined) { v = Math.max(0, Math.min(255, Math.round(rgbToOklab(r, g, b).L * 255))); memo.set(key, v); }
+      Lb[i] = v;
+    }
+    o.userData._ccL = Lb; o.userData._ccK = new Uint8Array(K);
+    var cc = curColor(); o.userData._ccDye = cc ? (o.userData._ccBuilt || cc) : null;   // (shade) 기준 = 이 머리를 실제로 만든 색(보상 hex)
+  }
+  function restoreBase(o) {
+    var ca = colAttr(o); if (!ca || !o.userData._ccK) return;
+    ca.array.set(o.userData._ccK); ca.needsUpdate = true;
+    o.userData._ccL = o.userData._ccK = null; o.userData._ccDye = undefined;
+  }
+  function lutNum(dyeCss, refCss) {
+    var lut = dyeLUTFor(dyeCss, refCss); if (!lut) return null;
+    var out = new Uint8Array(768);
+    for (var i = 0; i < 256; i++) { var m = /(\d+)\D+(\d+)\D+(\d+)/.exec(lut[i]); if (m) { out[i * 3] = +m[1]; out[i * 3 + 1] = +m[2]; out[i * 3 + 2] = +m[3]; } }
+    return out;
+  }
+  function previewColor(hex) {
+    if (C.fastColor === false) return false;
+    try {
+      var o = hairObj3D(), ca = colAttr(o); if (!ca || !o.userData._ccL) return false;
+      var K = ca.array, Lb = o.userData._ccL, base = o.userData._ccDye, i, n = Lb.length;
+      if (!hex) {                                                     // 원래 색으로 — 처음이 원래 색이었을 때만 그대로 되돌림
+        if (base) return false;
+        K.set(o.userData._ccK);
+      } else {
+        if (typeof dyeLUTFor !== 'function') return false;
+        var ref = base || (state.hairMasks && state.hairMasks.front && state.hairMasks.front.avgColor) || null;
+        var S = shadeTerms(o), T = lutNum(S ? compHex(hex, o) : hex, ref); if (!T) return false;   // (shade) 보상 hex + 정식과 같은 음영
+        if (S && S.n === n) paintShaded(T, Lb, S, K, 1);
+        else for (i = 0; i < n; i++) { var j = Lb[i] * 3; K[i * 3] = T[j]; K[i * 3 + 1] = T[j + 1]; K[i * 3 + 2] = T[j + 2]; }
+      }
+      ca.needsUpdate = true;
+      if (o.userData._hlGeo) o.userData._hlGeo = o.geometry.uuid + ':' + ca.version;   // 46/18 빛 재질이 '모양이 바뀌었다'고 다시 입히지 않게
+      return true;
+    } catch (e) { return false; }
+  }
+  function rebuildHair() {
+    // 색은 필터 단(_adjApplyFilter)에서 입혀짐 — 기하 캐시는 그대로 써도 됨(비우면 가닥을 처음부터 다시 계산)
+    try {
+      var hg = model3D && model3D.headGroup; if (!hg) return;
+      var old = hg.getObjectByName('adjustedHair');
+      // (shade) 보상 hex는 지금 머리(미리보기용 L을 떠 둔 상태)에서 계산 — 되돌리기 전에
+      var comp = {}, saved = null, nu = null;
+      try { captureBase(); SECTION_ORDER.forEach(function (id) { var c = state.sections[id] && state.sections[id].color; if (hexOk(c) && !comp[c]) comp[c] = compHex(String(c).toUpperCase(), old); }); } catch (eC) {}
+      try { restoreBase(old); } catch (eR) {}   // (fastcolor) 미리보기로 바꾼 색을 되돌린 뒤 정확히 다시 만듦
+      try {
+        saved = {};
+        SECTION_ORDER.forEach(function (id) { var sc = state.sections[id]; if (!sc) return; saved[id] = sc.color; if (comp[sc.color]) sc.color = comp[sc.color]; });
+        nu = buildAdjustedHair3DObject();
+      } finally {
+        if (saved) try { SECTION_ORDER.forEach(function (id) { if (state.sections[id] && id in saved) state.sections[id].color = saved[id]; }); } catch (eF) {}   // 칩 hex 즉시 복원
+      }
+      if (!nu) return;
+      if (nu === old) {   // (fastcolor) 캐시 그대로 돌아옴 — 되돌린 색 위에 현재 색 미리보기를 다시 입힘(낮 app2 방어 코드)
+        try { captureBase(); previewColor(curColor()); } catch (e1) {}
+        try { if (typeof HAIR_LOOK !== 'undefined' && HAIR_LOOK.refresh) HAIR_LOOK.refresh(); } catch (e0) {}
+        return;
+      }
+      try { var cc = curColor(); nu.userData._ccBuilt = cc ? (comp[cc] || cc) : null; } catch (eB) {}   // 새 머리를 실제로 만든 색 — 다음 미리보기 기준
+      if (old) {
+        nu.position.copy(old.position); nu.quaternion.copy(old.quaternion); nu.scale.copy(old.scale); nu.visible = old.visible;
+        var par = old.parent || hg; par.remove(old); par.add(nu);
+        try { old.geometry && old.geometry.dispose(); } catch (e) {}
+      } else hg.add(nu);
+      try { if (typeof HAIR_LOOK !== 'undefined' && HAIR_LOOK.refresh) HAIR_LOOK.refresh(); } catch (e) {}
+    } catch (e) { console.warn(TAG + ' 머리 색 다시 그리기 실패', e); }
+  }
+  function scheduleRebuild(ms) { clearTimeout(rebuildT); rebuildT = setTimeout(rebuildHair, ms); }
+  function setAll(hex) {
+    try { SECTION_ORDER.forEach(function (id) { if (state.sections[id]) state.sections[id].color = hex; }); if (hex) state.globalColor = hex; } catch (e) {}
+  }
+  C.setColor = function (css, fast) {
+    var v = (typeof gyNormalizeColor === 'function') ? gyNormalizeColor(css) : (hexOk(css) ? css : null);
+    if (!v) return false;
+    try { captureBase(); } catch (e) {}
+    setAll(v.toUpperCase()); syncUi();
+    var pv = previewColor(v.toUpperCase());
+    if (fast && pv) clearTimeout(rebuildT);                  // (fastcolor) 끄는 동안은 미리보기만 — 손을 떼면(onchange) 정확히
+    else scheduleRebuild(pv ? 400 : (fast ? 220 : 0));     // 견본: 바로 미리보기 → 잠시 뒤 정확히
+    return true;
+  };
+  C.resetColor = function () { try { captureBase(); } catch (e) {} setAll(null); syncUi(); scheduleRebuild(previewColor(null) ? 400 : 0); };
+
+  var RACK_W = 112;   // 왼쪽 옷장 버튼 줄 폭(아래 CSS로 고정) — 접힌 컬러 카드도 같은 폭
+  function rackW() { return RACK_W; }
+  /* 옷장 버튼 줄(21 bb-rack) 폭 고정 — 원래는 가장 긴 글자에 맞춰 늘어나서, 쇼핑몰에서 옷을 고르고 나오면
+     "test1(for Woman) · 0 USD" 같은 긴 줄 때문에 버튼이 전부 넓어졌음. 긴 글자는 … 으로 자름.
+     켜진 버튼(.on)이 밝은 무대에서 배경이 어둡게 덮여 글자가 안 보이던 것도 여기서 바로잡음. */
+  (function () {
+    if (document.getElementById('custRackCss')) return;
+    var st = document.createElement('style'); st.id = 'custRackCss';
+    st.textContent = '.bb-rack{width:' + RACK_W + 'px;max-width:' + RACK_W + 'px;}'
+      + '.bb-rack button,.bb-rack .bb-buy{width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
+      + '.soft-stage .bb-rack button.on,.bb-rack button.on{background:var(--accent);color:#1B1816;}';
+    document.head.appendChild(st);
+  })();
+  function panel() {
+    var p = document.getElementById('customerColorCard');
+    if (p) return p;
+    var vp = document.getElementById('model3dViewport'); if (!vp) return null;
+    p = document.createElement('div'); p.id = 'customerColorCard';
+    vp.appendChild(p);
+    return p;
+  }
+  function baseCss() {
+    return 'position:absolute;left:10px;bottom:12px;z-index:15;background:rgba(30,26,22,0.86);color:#f3e9da;border-radius:12px;'
+      + 'font-size:12px;line-height:1.4;box-shadow:0 4px 18px rgba(0,0,0,0.25);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
+  }
+  function render() {
+    var p = panel(); if (!p) return;
+    var hex = shownColor(), dyed = !!curColor();
+    if (!open) {
+      p.style.cssText = baseCss() + 'width:' + rackW() + 'px;padding:8px 10px;cursor:pointer;';
+      p.innerHTML = '<div style="font-weight:800;margin-bottom:5px;">' + esc(L('헤어 컬러', 'Hair color')) + ' ▴</div>'
+        + '<div style="display:flex;align-items:center;gap:6px;"><span style="flex:none;width:18px;height:18px;border-radius:5px;border:1px solid rgba(255,255,255,0.3);background:' + esc(hex) + '"></span>'
+        + '<span style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(dyed ? (mixed() ? L('섹션별', 'Mixed') : hex) : L('원래 색', 'Natural')) + '</span></div>';
+      p.onclick = function () { open = true; render(); };
+      return;
+    }
+    p.onclick = null;
+    p.style.cssText = baseCss() + 'width:min(320px, calc(100% - 20px));padding:12px 14px;max-height:calc(100% - 24px);overflow-y:auto;';
+    var o = (typeof gyToOklch === 'function' ? gyToOklch(hex) : null) || { L: 0.45, C: 0.05, h: 60 };
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">'
+      + '<b style="font-size:14px;">' + esc(L('헤어 컬러', 'Hair color')) + '</b>'
+      + '<button type="button" data-cc="close" style="background:none;border:none;color:#f3e9da;font-size:16px;cursor:pointer;padding:2px 6px;">▾</button></div>';
+    h += '<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;">';
+    (typeof GYEOL_COLORS !== 'undefined' ? GYEOL_COLORS : []).forEach(function (c) {
+      var on = dyed && c.toUpperCase() === hex;
+      h += '<span data-cc-sw="' + esc(c) + '" style="width:28px;height:28px;border-radius:7px;cursor:pointer;background:' + esc(c) + ';border:2px solid ' + (on ? '#E8A65E' : 'rgba(255,255,255,0.2)') + ';"></span>';
+    });
+    h += '</div>';
+    AX.forEach(function (a) {
+      h += '<div style="margin:6px 0;"><div style="display:flex;justify-content:space-between;opacity:.85;"><span>' + esc(L(a.ko, a.en)) + '</span></div>'
+        + '<input type="range" data-cc-ax="' + a.k + '" min="' + a.min + '" max="' + a.max + '" step="' + a.step + '" value="' + a.get(o) + '" style="width:100%;accent-color:#C98B4F;"></div>';
+    });
+    h += '<div style="display:flex;align-items:center;gap:8px;margin-top:8px;">'
+      + '<span data-cc-chip style="flex:none;width:24px;height:24px;border-radius:6px;border:1px solid rgba(255,255,255,0.3);background:' + esc(hex) + '"></span>'
+      + '<b data-cc-hex style="flex:1;">' + esc(dyed ? hex : L('원래 색', 'Natural')) + '</b>'
+      + '<button type="button" data-cc="reset" style="font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid rgba(255,255,255,0.25);background:transparent;color:#f3e9da;cursor:pointer;">' + esc(L('원래 색으로', 'Reset')) + '</button></div>';
+    h += '<div style="opacity:.6;font-size:11px;margin-top:8px;">' + esc(L('화면 색은 참고용이에요 — 실제 발색은 모발 상태에 따라 달라요', 'Screen color is a guide — actual results depend on your hair')) + '</div>';
+    p.innerHTML = h;
+    p.querySelector('[data-cc="close"]').onclick = function (e) { e.stopPropagation(); open = false; render(); };
+    p.querySelector('[data-cc="reset"]').onclick = function () { C.resetColor(); render(); };
+    Array.prototype.forEach.call(p.querySelectorAll('[data-cc-sw]'), function (s) { s.onclick = function () { C.setColor(s.getAttribute('data-cc-sw')); render(); }; });
+    function compose(fast) {
+      var v = {}; Array.prototype.forEach.call(p.querySelectorAll('[data-cc-ax]'), function (i) { v[i.getAttribute('data-cc-ax')] = +i.value; });
+      if (typeof gyFromOklch !== 'function') return;
+      var r = gyFromOklch(v.L / 100, v.C, v.h);
+      C.setColor(r.hex, fast);
+    }
+    Array.prototype.forEach.call(p.querySelectorAll('[data-cc-ax]'), function (i) {
+      i.oninput = function () { compose(true); };
+      i.onchange = function () { compose(false); };
+    });
+  }
+  function syncUi() {   // 슬라이더를 다시 만들지 않고 넘버·칩만(드래그 중 손에서 안 놓치게)
+    var p = document.getElementById('customerColorCard'); if (!p) return;
+    var hex = shownColor(), dyed = !!curColor();
+    var chip = p.querySelector('[data-cc-chip]'), t = p.querySelector('[data-cc-hex]');
+    if (chip) chip.style.background = hex;
+    if (t) t.textContent = dyed ? hex : L('원래 색', 'Natural');
+    if (!open) render();
+  }
+  C.refreshColor = function () { open = false; render(); };
+  function later() { [300, 1500, 4000].forEach(function (t) { setTimeout(function () { try { if (currentScreen === 'model3d' && !open) render(); } catch (e) {} }, t); }); }
+  if (typeof W.setupModel3DScreen === 'function') {
+    var s3 = W.setupModel3DScreen;
+    W.setupModel3DScreen = function () { var r = s3.apply(this, arguments); open = false; later(); return r; };
+  }
+  if (typeof W.applyStyleSpecAndRender === 'function') {
+    var ap = W.applyStyleSpecAndRender;
+    W.applyStyleSpecAndRender = function () { var r = ap.apply(this, arguments); later(); return r; };
+  }
+
+  // 「스타일 미적용」을 고르면 오래 걸린다고 먼저 알림
+  if (typeof W.selectNoStyle === 'function') {
+    var sns = W.selectNoStyle;
+    W.selectNoStyle = function () {
+      var r = sns.apply(this, arguments);
+      try { if (typeof showToast === 'function') showToast(L('지금 내 머리를 그대로 표현해요 — 분석 때문에 3D까지 시간이 오래 걸려요', 'Shows your hair as it is now — analysis makes 3D take a while')); } catch (e) {}
+      return r;
+    };
+  }
+
+  // ---- 디자이너 기능 숨김 ------------------------------------------------------------------------
+  function hide() {
+    ['salonUploadBtn', 'nav-adjust', 'nav-result', 'treatSpecBtnAdjust', 'treatSpecBtn3D', 'strandDebugToggle', 'diagInfoToggle', 'segStatus'].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.style.display = 'none';
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hide); else hide();
+  setTimeout(hide, 1500);
+  try { var mo = new MutationObserver(function () { var b = document.getElementById('salonUploadBtn'); if (b && b.style.display !== 'none') b.style.display = 'none'; }); mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  try { if (typeof I18N === 'object' && I18N) { I18N['헤어 컬러'] = 'Hair color'; I18N['원래 색으로'] = 'Reset'; I18N['원래 색'] = 'Natural'; I18N['← 스타일'] = '← Style'; I18N['스타일을 입히는 중…'] = 'Applying the style…'; } } catch (e) {}
+  console.log(TAG + ' 설치 — 촬영 → 스타일 → 3D · 3D 왼쪽 아래 컬러 카드 · 끄기 CUSTOMER_UI.on=false');
+  return C;
+})();
