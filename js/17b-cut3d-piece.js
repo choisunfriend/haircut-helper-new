@@ -107,17 +107,8 @@ const CUT3D = {
 };
 /* 이 가닥에서 y=targetY에 닿는 지점까지의 호길이. 안 닿으면 전체 길이. */
 function arcAtY(pts, targetY){
-  let acc = 0;
-  for(let i=1;i<pts.length;i++){
-    const a = pts[i-1], c = pts[i];
-    const seg = Math.hypot(c.x-a.x, c.y-a.y, c.z-a.z);
-    if(c.y <= targetY && a.y > targetY){
-      const t = (a.y - targetY) / Math.max(1e-9, a.y - c.y);
-      return acc + seg * t;
-    }
-    acc += seg;
-  }
-  return acc;
+  const X = _gX(); _gOk(X, pts);
+  _gIn(X, pts); return X.arcAtY(pts.length, targetY);
 }
 function _cutHash01(st){
   const p = st.pts[0];
@@ -183,21 +174,8 @@ function sectionCutGuide(secId, lenVal){
      (arcAtY는 일부러 안 고쳤다. 거기서 연장하면 원랭스가 짧은 가닥을 늘리게
       되고, 그게 CUT3D.maxRatio 주석이 경고하는 "얼굴을 가로지르는 연장"이다). */
 function yAtArc(pts, L){
-  let acc = 0;
-  for(let i=1;i<pts.length;i++){
-    const a = pts[i-1], c = pts[i];
-    const seg = Math.hypot(c.x-a.x, c.y-a.y, c.z-a.z);
-    if(acc + seg >= L){
-      const t = (L - acc) / Math.max(1e-9, seg);
-      return a.y + (c.y - a.y) * t;
-    }
-    acc += seg;
-  }
-  // acc === 전체 호길이. 남은 (L-acc)만큼 마지막 방향으로 더 간 자리의 y.
-  const n = pts.length, a = pts[n-2], b = pts[n-1];
-  const seg = Math.hypot(b.x-a.x, b.y-a.y, b.z-a.z);
-  if(!(seg > 1e-9)) return b.y;
-  return b.y + ((b.y - a.y) / seg) * (L - acc);
+  const X = _gX(); _gOk(X, pts);
+  _gIn(X, pts); return X.yAtArc(pts.length, L);
 }
 /* 이 가닥의 커트 후 길이비율 — 위 네 가지를 순서대로 적용 */
 function cutRatioForStrand(st, sec, lenVal, fallbackRatio){

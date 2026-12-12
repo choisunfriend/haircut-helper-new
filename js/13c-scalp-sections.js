@@ -1242,7 +1242,7 @@ function faceCheekState(angle, idx){
      중심 = 눈꼬리 가운데(정중면·눈 높이) − R[2]·(eyeDepthCm/cm자)/s  — R[2] = 깊이가 사진 가로로 찍히는 비
    눈·입이 서로 yawTol°/rollTol° 넘게 다르면 그 사진은 못 믿음(표정·가림) → 예전 앵커. */
 FACE_ANCHOR.yawTol = 5;
-FACE_ANCHOR.rollTol = 3;
+FACE_ANCHOR.rollTol = 5;
 FACE_ANCHOR.minYawDeg = 10;     // 이보다 덜 돈 사진(정면)은 yaw를 안 바꿈 — 폭 비율이 cos 꼭대기라 둔감
 FACE_ANCHOR.usePose2D = false;   // 2D yaw·롤을 그 사진의 포즈로 씀(헐·가닥·되쏘기 공통 viewCal) · 끄면 중심만
 function _rollForTilt(yaw, pitch, tanT){
