@@ -10111,7 +10111,11 @@ function computeAdjustedHair3DStrands(srcAngleFilter, stride){
   for(const st of m.strands){
     if(srcAngleFilter && st.srcAngle !== srcAngleFilter) continue;
     acc += 1/stp; if(acc < 1) continue; acc -= 1;
-    out.push(st);
+    /* (2026-12-12) 염색 — 이 경로는 _adjApplyFilter를 안 거쳐서 dye가 빠졌음(3D·조정 화면 모두 사진 색 그대로).
+       섹션 색만 실어 보냄 · st.colors(사진 조각색)는 그대로 → bakeStrandColors3D 가 dyeCss로 LUT 염색 */
+    const sec = state.sections && state.sections[st.sec];
+    const dye = (sec && sec.color) || null;
+    out.push(dye ? Object.assign({}, st, { color: dye, dye: dye }) : st);   // 염색 없으면 원본 객체 그대로
   }
   return out;
 }
