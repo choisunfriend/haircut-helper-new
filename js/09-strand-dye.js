@@ -678,7 +678,7 @@ function sampleProjectedStrandColors(maskInf, ipts, baked, fallbackCss, dyeCss){
   if(!HAIR_PIXEL_COLOR.on || !maskInf || !maskInf.photoRGB) return baked;
   const K = Math.max(1, HAIR_PIXEL_COLOR.segments|0);
   if(K < 2 || !ipts || ipts.length < 2) return baked;
-  const lut = (HAIR_DYE.on && dyeCss) ? dyeLUTFor(dyeCss, maskInf.avgHairColor) : null;
+  const lut = (HAIR_DYE.on && dyeCss) ? dyeLUTFor(dyeCss, maskInf.avgHairColor || maskInf.avgColor) : null;
   const fb = parseRGBTriple(lut ? null : fallbackCss);
   const S = _pxSample(maskInf, ipts, K, 1, lut ? null : fb);
   if(!S || !S.hit) return baked;

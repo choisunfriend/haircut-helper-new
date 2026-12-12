@@ -9878,10 +9878,10 @@ function _adjApplyFilter(geo){
    새로 재지 않는다 — measureHairColorsFromMask가 이미 뷰마다 넣어 둔 값이다. */
 function _adjRefColorFor(angle){
   const mi = state.hairMasks && state.hairMasks[angle];
-  if(mi && mi.avgHairColor) return mi.avgHairColor;
+  if(mi && (mi.avgHairColor || mi.avgColor)) return mi.avgHairColor || mi.avgColor;
   for(const a in (state.hairMasks||{})){
     const m = state.hairMasks[a];
-    if(m && m.avgHairColor) return m.avgHairColor;
+    if(m && (m.avgHairColor || m.avgColor)) return m.avgHairColor || m.avgColor;
   }
   return null;
 }
