@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { traceRefs } from './trace-refs.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SRC = path.resolve(process.argv[2] || path.join(ROOT, '..', 'haircut-helper-app'));
@@ -16,8 +17,23 @@ const log = (...a) => console.log('[prepare-www]', ...a);
 
 if (!fs.existsSync(path.join(SRC, 'index.html'))) { console.error('배포 레포를 찾지 못함: ' + SRC); process.exit(1); }
 fs.rmSync(WWW, { recursive: true, force: true });
-fs.cpSync(SRC, WWW, { recursive: true, filter: (p) => !/[\\/](\.git|\.github|node_modules)([\\/]|$)/.test(p) && !/\.(md|mp4)$/i.test(p) });
-log('복사', SRC, '→', WWW);
+// (2026-12-13 diet) 통째 복사 대신 앱이 실제로 부르는 파일만 복사 — scripts/trace-refs.mjs
+//   예전처럼 전부 복사하려면:  PREPARE_ALL=1 npm run sync
+if (process.env.PREPARE_ALL === '1') {
+  fs.cpSync(SRC, WWW, { recursive: true, filter: (p) => !/[\\/](\.git|\.github|node_modules)([\\/]|$)/.test(p) && !/\.(md|mp4)$/i.test(p) });
+  log('복사(전부 · PREPARE_ALL)', SRC, '→', WWW);
+} else {
+  const r = traceRefs(SRC);
+  for (const rel of r.kept) {
+    const to = path.join(WWW, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(SRC, rel), to);
+  }
+  const MB = (b) => (b / 1048576).toFixed(1) + 'MB';
+  log(`복사(참조만) ${r.kept.length}개 ${MB(r.keptBytes)} · 뺀 파일 ${r.excluded.length}개 ${MB(r.excludedBytes)}`, SRC, '→', WWW);
+  if (r.missing.length) log('⚠ 참조는 있는데 파일 없음:', r.missing.map(([k]) => k).join(' '));
+  log('  빠진 목록 보기: node scripts/trace-refs.mjs', SRC, '--report');
+}
 
 const V = path.join(WWW, 'vendor');
 const cp = (from, to) => { fs.mkdirSync(path.dirname(path.join(V, to)), { recursive: true }); fs.copyFileSync(path.join(NM, from), path.join(V, to)); };
