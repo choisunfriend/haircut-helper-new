@@ -107,8 +107,17 @@ const CUT3D = {
 };
 /* 이 가닥에서 y=targetY에 닿는 지점까지의 호길이. 안 닿으면 전체 길이. */
 function arcAtY(pts, targetY){
-  const X = _gX(); _gOk(X, pts);
-  _gIn(X, pts); return X.arcAtY(pts.length, targetY);
+  let acc = 0;
+  for(let i=1;i<pts.length;i++){
+    const a = pts[i-1], c = pts[i];
+    const seg = Math.hypot(c.x-a.x, c.y-a.y, c.z-a.z);
+    if(c.y <= targetY && a.y > targetY){
+      const t = (a.y - targetY) / Math.max(1e-9, a.y - c.y);
+      return acc + seg * t;
+    }
+    acc += seg;
+  }
+  return acc;
 }
 function _cutHash01(st){
   const p = st.pts[0];
@@ -174,8 +183,21 @@ function sectionCutGuide(secId, lenVal){
      (arcAtY는 일부러 안 고쳤다. 거기서 연장하면 원랭스가 짧은 가닥을 늘리게
       되고, 그게 CUT3D.maxRatio 주석이 경고하는 "얼굴을 가로지르는 연장"이다). */
 function yAtArc(pts, L){
-  const X = _gX(); _gOk(X, pts);
-  _gIn(X, pts); return X.yAtArc(pts.length, L);
+  let acc = 0;
+  for(let i=1;i<pts.length;i++){
+    const a = pts[i-1], c = pts[i];
+    const seg = Math.hypot(c.x-a.x, c.y-a.y, c.z-a.z);
+    if(acc + seg >= L){
+      const t = (L - acc) / Math.max(1e-9, seg);
+      return a.y + (c.y - a.y) * t;
+    }
+    acc += seg;
+  }
+  // acc === 전체 호길이. 남은 (L-acc)만큼 마지막 방향으로 더 간 자리의 y.
+  const n = pts.length, a = pts[n-2], b = pts[n-1];
+  const seg = Math.hypot(b.x-a.x, b.y-a.y, b.z-a.z);
+  if(!(seg > 1e-9)) return b.y;
+  return b.y + ((b.y - a.y) / seg) * (L - acc);
 }
 /* 이 가닥의 커트 후 길이비율 — 위 네 가지를 순서대로 적용 */
 function cutRatioForStrand(st, sec, lenVal, fallbackRatio){
@@ -9878,10 +9900,10 @@ function _adjApplyFilter(geo){
    새로 재지 않는다 — measureHairColorsFromMask가 이미 뷰마다 넣어 둔 값이다. */
 function _adjRefColorFor(angle){
   const mi = state.hairMasks && state.hairMasks[angle];
-  if(mi && (mi.avgHairColor || mi.avgColor)) return mi.avgHairColor || mi.avgColor;
+  if(mi && mi.avgHairColor) return mi.avgHairColor;
   for(const a in (state.hairMasks||{})){
     const m = state.hairMasks[a];
-    if(m && (m.avgHairColor || m.avgColor)) return m.avgHairColor || m.avgColor;
+    if(m && m.avgHairColor) return m.avgHairColor;
   }
   return null;
 }
@@ -10081,7 +10103,10 @@ var BODY_OUT = (function () {
    예전 기능 파일(48~)이 이 함수를 감싸던 순서 그대로 단계로 둔다(위가 바깥). 기본 계산은 아래 _adjComputeCore. */
 function computeAdjustedHair3DStrands(srcAngleFilter, stride){
   /* (2026-11-29) lift0만 그림 — 다시 기르기·조정 계산·마감 단계를 모두 건너뜀.
-     state._hair3Dneutral = 사진에서 3D로 막 올린 가닥(13c buildHairStrandsFromPaths 결과) 그대로. */
+     state.hair3Dneutral = 사진에서 3D로 막 올린 가닥(13c buildHairStrandsFromPaths 결과) 그대로. */
+  /* (2026-12-13) 마네킹이 켜졌거나 스타일이 걸려 있으면 옛 계산 경로(자르기·컬·페이드 반영) */
+  if((typeof MANNEQUIN !== 'undefined' && MANNEQUIN.on) || state.specAppliedId)
+    return _computeAdjustedHair3DStrandsOld(srcAngleFilter, stride);
   const m = state._hair3Dneutral;
   if(!m || !m.strands) return null;
   const stp = Math.max(1, +stride || 1), out = [];
@@ -10089,11 +10114,7 @@ function computeAdjustedHair3DStrands(srcAngleFilter, stride){
   for(const st of m.strands){
     if(srcAngleFilter && st.srcAngle !== srcAngleFilter) continue;
     acc += 1/stp; if(acc < 1) continue; acc -= 1;
-    /* (2026-12-12) 염색 — 이 경로는 _adjApplyFilter를 안 거쳐서 dye가 빠졌음(3D·조정 화면 모두 사진 색 그대로).
-       섹션 색만 실어 보냄 · st.colors(사진 조각색)는 그대로 → bakeStrandColors3D 가 dyeCss로 LUT 염색 */
-    const sec = state.sections && state.sections[st.sec];
-    const dye = (sec && sec.color) || null;
-    out.push(dye ? Object.assign({}, st, { color: dye, dye: dye }) : st);   // 염색 없으면 원본 객체 그대로
+    out.push(st);
   }
   return out;
 }
