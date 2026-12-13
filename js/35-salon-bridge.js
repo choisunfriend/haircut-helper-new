@@ -135,12 +135,34 @@ function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang =
       state.pendingSpecId = null;
       state.specAppliedId = null;  // 같은 id 면 적용 함수가 "벗기기"로 동작하므로 비움
       let res = null;
+      // 지도에서 온 스타일은 저장된 base가 regrown인 경우에만 native 경로를
+      // 허용한다. 그 외(마네킹 모드로 만든 스타일)는 stale한 native 상태가
+      // 남아 있어도 반드시 일반 applyStyleSpecAndRender → mannequinReset
+      // 경로를 탄다. 특히 직전에 제 머리 바탕 스타일을 해제하지 않고
+      // 지도를 다시 열었을 때 nativeState.id가 같은 salon id를 가리키면
+      // FLOW_SPEC._asr가 새 적용을 '같은 스타일 해제'로 오인할 수 있다.
+      const salonUsesNative = spec.base === 'regrown';
+      if (!salonUsesNative) {
+        try {
+          const n = typeof FLOW_SPEC !== 'undefined' && FLOW_SPEC.nativeState;
+          if (n) { n.id = null; n.pending = null; n.base = null; }
+        } catch (e) { console.warn('[미용실] 마네킹 적용 상태 초기화 실패', e); }
+      }
       try { res = applyStyleSpecAndRender(pend); } catch (e) { console.warn('[미용실] 스펙 적용 실패', e); }
       // 바로 입혀졌거나(res), 3D 머리를 만드는 중이면(17a 가 다 만든 뒤 스스로 다시 입힘) 끝날 때까지 기다렸다가
       // 3D 전신 화면을 새로 그림 — 중간 화면(스타일·조정)은 안 보임
+      const isApplied = () => {
+        try {
+          if (state.specAppliedId === pend) return true;
+          const n = typeof FLOW_SPEC !== 'undefined' && FLOW_SPEC.nativeState;
+          if (n && n.id === pend && !n.pending) return true;
+          if (n && n.pending !== pend && n.fellBack && state.specAppliedId === pend) return true;
+        } catch (e) {}
+        return false;
+      };
       const t0 = Date.now();
       (function waitThen3D() {
-        if (state.specAppliedId === pend) {
+        if (isApplied()) {
           try {
             if (typeof currentScreen !== 'undefined' && currentScreen === 'model3d') setupModel3DScreen();
             else navTo('model3d');
