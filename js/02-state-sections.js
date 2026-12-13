@@ -812,19 +812,27 @@ const STYLES = [
      Suit 3(재킷+셔츠판+타이) · Shirt 2(버건디+브라운) · Casual 1 · LongSleeve 1.
    ⚠ 진짜 제휴 상품 DB가 들어오면 이 세 축은 그쪽 태그로 갈아끼울 자리다.
      축이 없는 항목은 20이 중립 0.5로 세므로 섞여 있어도 안 터진다. */
+/* (2026-12-13 diet) asset 을 null 로 — ./assets/Male_{Suit,Casual,LongSleeve,Shirt}.obj/.mtl 는
+   배포 레포에 없음(있는 건 옷만 떼어낸 Male_*_cloth.obj). 그래서 이 경로를 부르는 곳
+   (11-result-screen 의 결과 합성 · 21-body-base 의 표준 인체 실패 폴백 · 13a 미리 재기)은
+   늘 404 → 13a loadOutfitMesh 의 플레이스홀더로 떨어지고 있었다. null 이면 404 없이 바로
+   같은 플레이스홀더로 간다 = 보이는 결과는 그대로. 추천 점수(neckline/shoulder/busy/색)도 그대로.
+   되살리려면: 몸 포함 원본 OBJ 를 assets/ 에 다시 넣고 아래 주석의 asset 을 되돌림.
+   _cloth 파일로 바꾸지 않은 이유: neckCutFrac(0.83~0.84)은 몸 포함 전체 높이 기준 실측이라
+   옷만 있는 메쉬에 그대로 쓰면 옷깃 위치가 틀어짐. */
 const OUTFIT_CATALOG = [
   {id:'ot-charcoal-suit',   name:'차콜 슈트',        category:'포멀',   colorHex:'#2A262A', tags:['클래식','단정','오피스'],
     neckline:0.30, shoulder:0.88, busy:0.80,   // 타이로 목은 닫힘 · 재킷 각진 어깨 · 라펠 V + 밝은 셔츠판
-    asset:{ objUrl:'./assets/Male_Suit.obj',       mtlUrl:'./assets/Male_Suit.mtl',       neckCutFrac:0.8369 }, affiliateUrl:null},
+    asset:null, /* (2026-12-13 diet) 파일 없음 — 예전: { objUrl:'./assets/Male_Suit.obj',       mtlUrl:'./assets/Male_Suit.mtl',       neckCutFrac:0.8369 } */ affiliateUrl:null},
   {id:'ot-slate-casual',    name:'슬레이트 캐주얼 셔츠', category:'캐주얼', colorHex:'#657277', tags:['편안함','데일리','뉴트럴'],
     neckline:0.78, shoulder:0.30, busy:0.12,   // V넥 반팔 · 맨목·맨팔 · 단일 재질
-    asset:{ objUrl:'./assets/Male_Casual.obj',     mtlUrl:'./assets/Male_Casual.mtl',     neckCutFrac:0.8382 }, affiliateUrl:null},
+    asset:null, /* (2026-12-13 diet) 파일 없음 — 예전: { objUrl:'./assets/Male_Casual.obj',     mtlUrl:'./assets/Male_Casual.mtl',     neckCutFrac:0.8382 } */ affiliateUrl:null},
   {id:'ot-olive-longsleeve',name:'올리브 롱슬리브',   category:'캐주얼', colorHex:'#606B55', tags:['캐주얼','차분함','데일리'],
     neckline:0.12, shoulder:0.26, busy:0.10,   // 턱밑까지 올라오는 높은 크루넥 · 니트라 어깨가 흐른다 · 단일 재질
-    asset:{ objUrl:'./assets/Male_LongSleeve.obj', mtlUrl:'./assets/Male_LongSleeve.mtl', neckCutFrac:0.8448 }, affiliateUrl:null},
+    asset:null, /* (2026-12-13 diet) 파일 없음 — 예전: { objUrl:'./assets/Male_LongSleeve.obj', mtlUrl:'./assets/Male_LongSleeve.mtl', neckCutFrac:0.8448 } */ affiliateUrl:null},
   {id:'ot-burgundy-shirt',  name:'버건디 셔츠',       category:'포인트', colorHex:'#5C1F34', tags:['포인트컬러','개성','데일리'],
     neckline:0.55, shoulder:0.45, busy:0.55,   // 얕은 V · 래글런처럼 어깨에서 갈리는 절개 · 2색 블록
-    asset:{ objUrl:'./assets/Male_Shirt.obj',      mtlUrl:'./assets/Male_Shirt.mtl',      neckCutFrac:0.8258 }, affiliateUrl:null},
+    asset:null, /* (2026-12-13 diet) 파일 없음 — 예전: { objUrl:'./assets/Male_Shirt.obj',      mtlUrl:'./assets/Male_Shirt.mtl',      neckCutFrac:0.8258 } */ affiliateUrl:null},
 ];
 
 // 전역 수동 보정 전용(에셋별 세팅은 이제 OUTFIT_CATALOG[i].asset에 있음).
