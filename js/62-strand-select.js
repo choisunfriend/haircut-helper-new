@@ -315,6 +315,7 @@ var STRAND_SELECT = (function () {
       ui.sel.classList.toggle('btn-primary', S.on);
       ui.sel.classList.toggle('btn-ghost', !S.on);
     }
+    if (ui.all) ui.all.textContent = L('전체 선택', 'Select all');
     if (ui.clear) ui.clear.disabled = !S.keys.size;
     if (ui.undo) ui.undo.disabled = !S.history.length;
     if (ui.count) ui.count.textContent = (S.keys.size ? L('선택 ' + S.keys.size + '가닥 · 아래 커트·펌 조정이 이 가닥에 적용돼요', S.keys.size + ' strands selected · adjustments below apply to them') : L('선택 없음 · 가닥을 고르면 아래 조정이 그 가닥에만 들어가요', 'Nothing selected · pick strands to adjust them')) + (S.groups && S.groups.length ? L(' · 조정 묶음 ' + S.groups.length + '개', ' · ' + S.groups.length + ' adjusted sets') : '');
@@ -362,6 +363,22 @@ var STRAND_SELECT = (function () {
       '#strandSelectBar .ss-count{font-size:11px;opacity:.7;text-align:center;}';
     document.head.appendChild(st);
   }
+  // 전체 선택 — 지금 모델의 모든 가닥을 한 번에 등록(되돌리기 한 묶음)
+  function selectAll() {
+    checkModel();
+    var list = strandsNow() || [], added = [];
+    for (var i = 0; i < list.length; i++) {
+      var k = keyOf(list[i]);
+      if (k == null || S.keys.has(k)) continue;
+      S.keys.add(k); added.push(k);
+    }
+    if (added.length) {
+      S.history.push(added);
+      if (S.history.length > S.maxUndo) S.history.shift();
+      S.ver++;
+    }
+    sync();
+  }
   function mount() {
     var host = document.querySelector('#screen-adjust .adjust-controls');
     if (!host || document.getElementById('strandSelectBar')) return;
@@ -369,7 +386,10 @@ var STRAND_SELECT = (function () {
     var bar = document.createElement('div');
     bar.id = 'strandSelectBar';
     bar.innerHTML =
-      '<button type="button" class="btn btn-ghost" id="ssSelectBtn" style="width:100%;font-size:14px;padding:12px;"></button>' +
+      '<div class="ss-row" style="display:flex;gap:6px;">' +
+      '<button type="button" class="btn btn-ghost" id="ssSelectBtn" style="flex:1;font-size:14px;padding:12px;"></button>' +
+      '<button type="button" class="btn btn-ghost" id="ssSelectAllBtn" style="font-size:14px;padding:12px;"></button>' +
+      '</div>' +
       '<div class="ss-row">' +
         '<button type="button" class="btn btn-ghost" id="ssClearBtn"></button>' +
         '<button type="button" class="btn btn-ghost" id="ssUndoBtn"></button>' +
@@ -385,7 +405,9 @@ var STRAND_SELECT = (function () {
     var range = bar.querySelector('#ssBrush'), dot = bar.querySelector('#ssBrushDot');
     function setDot() { var d = Math.max(4, Math.min(28, S.brush * 0.6)); dot.style.width = d + 'px'; dot.style.height = d + 'px'; }
     range.addEventListener('input', function () { S.brush = +range.value; setDot(); sync(); });
+    ui.all = bar.querySelector('#ssSelectAllBtn');
     ui.sel.addEventListener('click', function () { toggle(); });
+    ui.all.addEventListener('click', selectAll);
     ui.clear.addEventListener('click', clearAll);
     ui.undo.addEventListener('click', undo);
     setDot(); sync();
@@ -588,7 +610,7 @@ var STRAND_SELECT = (function () {
   };
 
   // ---- 바깥에서 쓰는 것 ----------------------------------------------------------------------
-  S.toggle = toggle; S.undo = undo; S.clear = clearAll; S.isSelected = isSelected; S.showLegacy = showLegacy;
+  S.toggle = toggle; S.selectAll = selectAll; S.undo = undo; S.clear = clearAll; S.isSelected = isSelected; S.showLegacy = showLegacy;
   S.setBrush = function (px) { S.brush = Math.max(S.minBrush, Math.min(S.maxBrush, px | 0)); var r = document.getElementById('ssBrush'); if (r) r.value = S.brush; sync(); };
   S.status = function () { return { depth: S._dbg && S._dbg.depth, center: S._dbg && S._dbg.center, err: S._depthErr || null, occlude: S.occlude }; };
   S.selected = function () { checkModel(); return S.keys.size ? strandsNow().filter(isSelected) : []; };
