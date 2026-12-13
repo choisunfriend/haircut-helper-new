@@ -10103,7 +10103,7 @@ var BODY_OUT = (function () {
    예전 기능 파일(48~)이 이 함수를 감싸던 순서 그대로 단계로 둔다(위가 바깥). 기본 계산은 아래 _adjComputeCore. */
 function computeAdjustedHair3DStrands(srcAngleFilter, stride){
   /* (2026-11-29) lift0만 그림 — 다시 기르기·조정 계산·마감 단계를 모두 건너뜀.
-     state._hair3Dneutral = 사진에서 3D로 막 올린 가닥(13c buildHairStrandsFromPaths 결과) 그대로. */
+     state.hair3Dneutral = 사진에서 3D로 막 올린 가닥(13c buildHairStrandsFromPaths 결과) 그대로. */
   const m = state._hair3Dneutral;
   if(!m || !m.strands) return null;
   const stp = Math.max(1, +stride || 1), out = [];
