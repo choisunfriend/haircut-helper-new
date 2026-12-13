@@ -10104,7 +10104,10 @@ var BODY_OUT = (function () {
 function computeAdjustedHair3DStrands(srcAngleFilter, stride){
   /* (2026-11-29) lift0만 그림 — 다시 기르기·조정 계산·마감 단계를 모두 건너뜀.
      state.hair3Dneutral = 사진에서 3D로 막 올린 가닥(13c buildHairStrandsFromPaths 결과) 그대로. */
-  const m = state.hair3Dneutral;
+  /* (2026-12-13) 마네킹이 켜졌거나 스타일이 걸려 있으면 옛 계산 경로(자르기·컬·페이드 반영) */
+  if((typeof MANNEQUIN !== 'undefined' && MANNEQUIN.on) || state.specAppliedId)
+    return _computeAdjustedHair3DStrandsOld(srcAngleFilter, stride);
+  const m = state._hair3Dneutral;
   if(!m || !m.strands) return null;
   const stp = Math.max(1, +stride || 1), out = [];
   let acc = 0;
