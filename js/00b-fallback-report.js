@@ -13,7 +13,7 @@
 var FALLBACK = (function () {
   /* strict = 대체값을 아예 안 씀 — 못 잰 자리는 비워 둠(사용자: "대체값 안쓰고 결과가 어떻게 나오는지 보자").
      켜기: 주소 끝에 ?strict=1 또는 콘솔 FALLBACK.strict=true 뒤 사진 다시 분석. 지원 자리: 헐 높이띠(12b 두상·13c 헤어 헐) */
-  var F = { quiet: true, items: new Map(), errs: new Map(),
+  var F = { quiet: false, items: new Map(), errs: new Map(),
             strict: (function () { try { return /[?&]strict=1\b/.test(location.search); } catch (e) { return false; } })() };
   var badge = null, panel = null, pending = false;
 

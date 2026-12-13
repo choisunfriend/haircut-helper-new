@@ -866,19 +866,26 @@ function gyColorEditor(scope, cur){
    순서가 이것인 이유: 기본 염색은 <b>전체</b>이고 발레아쥬가 예외다.
    예전에는 예외만 화면에 있어서, 전체를 칠하려면 섹션 여섯 개를 돌아야 했다. */
 function gyBuildColorBody(body, secId, sec){
-  // 컬러 그룹을 열면 바로 색 고르기 — 고르면 머리 전체 염색(gyApplyDye('all'))
+  // ── ① 머리 전체 ──────────────────────────────────────────────────
   const allCur = gyDyeAllColor();
-  body.appendChild(gyColorEditor('all', allCur));
-  const anyDye = SECTION_ORDER.some(id=> state.sections[id] && state.sections[id].color);
-  if(anyDye){
-    const clr = document.createElement('button'); clr.type = 'button'; clr.className = 'btn btn-ghost';
-    clr.textContent = '염색 해제'; clr.style.cssText = 'margin-top:6px;';
-    clr.onclick = ()=> gyClearDye('all');
-    body.appendChild(clr);
-  }
-  // 예외: 이 섹션에만 다른 색이 이미 들어 있으면 그 편집기를 남겨 해제할 길을 둠
+  const tAll = document.createElement('div'); tAll.className = 'gy-toggle-row';
+  tAll.innerHTML = `<div class="gy-toggle ${allCur?'on':''}"></div>
+        <span class="gy-ctrl-hint">머리 전체를 한 색으로 (기본 염색)</span>`;
+  tAll.querySelector('.gy-toggle').onclick = ()=>
+    allCur ? gyClearDye('all') : gyApplyDye('all', state.globalColor || '#6B4A2E', false);
+  body.appendChild(tAll);
+  if(allCur) body.appendChild(gyColorEditor('all', allCur));
+
+  body.appendChild(Object.assign(document.createElement('div'), { className:'gy-color-sep' }));
+
+  // ── ② 이 섹션만 ──────────────────────────────────────────────────
   const on = sec.color !== null && sec.color !== undefined;
-  if(on && !allCur) body.appendChild(gyColorEditor(secId, sec.color));
+  const t = document.createElement('div'); t.className = 'gy-toggle-row';
+  t.innerHTML = `<div class="gy-toggle ${on?'on':''}"></div>
+        <span class="gy-ctrl-hint">이 섹션만 다른 색 적용 (발레아쥬 등)</span>`;
+  t.querySelector('.gy-toggle').onclick = ()=> on ? gyClearDye(secId) : gyApplyDye(secId, state.globalColor || '#6B4A2E', false);
+  body.appendChild(t);
+  if(on) body.appendChild(gyColorEditor(secId, sec.color));
 }
 
 // 공정 그룹(커트/펌/컬러) 하나를 통째로 만든다(헤드 + 본문).

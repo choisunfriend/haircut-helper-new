@@ -33,67 +33,227 @@ const FLOW_DISC = {
   wDir: 0.6, wDip: 0.65, // 이벤트당 점수
   thrMin: 0.75, thrSpan: 0.55, // 가닥별 임계 = thrMin + rand×thrSpan (끝선 스태거)
 };
-
-/* [core.wasm 2026-12-12] core.wasm 미로드 안내 — JS 폴백 없음. 한 번만 알리고 매번 예외로 멈춘다. */
-var __SPCORE_FAIL_SHOWN = false;
-function __spcoreFail(where){
-  var C = (typeof window !== 'undefined') ? window.__SPCORE : null;
-  var why = (C && C.error) ? String(C.error) : (C && !C.ready ? '아직 불러오는 중' : '로더 없음');
-  var msg = '계산 엔진(core.wasm)을 불러오지 못했습니다 — ' + why + '. 새로고침 후 다시 시도해 주세요.';
-  if(!__SPCORE_FAIL_SHOWN){
-    __SPCORE_FAIL_SHOWN = true;
-    try{ console.error('[core] ' + where + ': ' + msg); }catch(e){}
-    try{ if(typeof showToast === 'function') showToast(msg); else if(typeof alert === 'function') alert(msg); }catch(e){}
-  }
-  throw new Error('[core.wasm] ' + where + ' — ' + why);
-}
-var _trCtx = null, _trSample = null;
-var _trImports = {
-  sin: Math.sin, cos: Math.cos, atan2: Math.atan2,
-  /* (2026-12-12) 현재 JS traceStrandPath의 흔들림 난수와 같은 값 — 11-24 고정 난수(hashFract).
-     wasm은 걸음마다 rnd를 정확히 한 번, s=0부터 차례로 부른다(assembly/trace.ts). HAIR_SEED.on=false면 예전처럼 Math.random. */
-  rnd: function () {
-    var e = _trCtx;
-    if (typeof HAIR_SEED !== 'undefined' && HAIR_SEED.on === false) return Math.random();
-    return hashFract(e.js * 12.9898 + (e.s++) * 78.233 + e.ix * 0.0137 + e.sy * 0.0071);
-  },
-  oriSample: function (x, y) {
-    var e = _trCtx; _trSample = sampleOrientation(e.orientation, x, e.orientMaskW, y);
-    return _trSample ? +_trSample.coherence : NaN;
-  },
-  oriAngle: function () { return _trSample ? +_trSample.angle : NaN; },
-  oriFx: function () { return _trSample ? +_trSample.fx : NaN; },
-  oriFy: function () { return _trSample ? +_trSample.fy : NaN; },
-  oriFc: function () { return _trSample ? +_trSample.fc : NaN; },
-  pol: function (ang) { return flowPolarityFor(ang, _trSample) | 0; },
-  maskAt: function (x, y) { return _trCtx.maskAt(x, y) ? 1 : 0; },
-  hyp3: Math.hypot
-};
-
 function traceStrandPath(ix, sy_img, targetLen_img, jitterSeed, env, rootSec, stopAtExit){
-  const C = window.__SPCORE, X = C && C.ready ? C.x : null;
+  /* (2026-07-26 조정 경로 단일화) styling(넘김·볼륨·결흐름·가르마)은 더 이상
+     받지 않는다. 스타일링은 3D 연산자가 전담하고(computeAdjustedHair3DStrands),
+     이 함수는 "사진에 찍힌 결을 그대로 따라가는" 역할만 남는다:
+       ① 중립 가닥 캡처(3D로 올릴 소스)  ② 원본 결 보기  ③ 투영 실패 폴백
+     예전엔 여기서 이미지 평면 각도 바이어스로 스타일링을 흉내 냈는데, 그건
+     원리적으로 틀린 표현이었다(하네스 styling-test.html에서 확인 — 화면 가로
+     밀기로는 가르마가 갈라지지도, 넘김이 뒤로 가지도 않는다). */
   const { hasOrientation, orientation, orientMaskW, ox, oy, STRAND_STEP_LEN, frontDirBiasFor, curlAmtFor, waveWidthFor, maskAt } = env;
-  const frontBias = frontDirBiasFor(ix, rootSec);
-  const curlAmt = curlAmtFor(ix, rootSec);
-  const waveT = (waveWidthFor(ix, rootSec)) / 100;
-  if(!X) __spcoreFail('traceStrandPath');
-  const thr = FLOW_DISC.thrMin + hashFract((jitterSeed + ix) * 12.9898) * FLOW_DISC.thrSpan;
-  _trCtx = { orientation, orientMaskW, maskAt, js: jitterSeed, ix: ix, sy: sy_img, s: 0 }; _trSample = null;
-  let n;
-  try{
-    n = X.trace(ix, sy_img, targetLen_img, jitterSeed, STRAND_STEP_LEN, frontBias, curlAmt, waveT,
-      hasOrientation ? 1 : 0, (HAIR_FLOW.on && HAIR_FLOW.applyTo2D) ? 1 : 0, HAIR_FLOW.minConf, HAIR_FLOW.maxTurn2D,
-      maskAt ? 1 : 0, stopAtExit ? 1 : 0, thr,
-      FLOW_DISC.dirJump, FLOW_DISC.dipRatio, FLOW_DISC.dipMin, FLOW_DISC.wDir, FLOW_DISC.wDip, ox, oy);
-  } finally { _trCtx = null; _trSample = null; }
-  if(n < 0) __spcoreFail('traceStrandPath 계산 실패');
-  const B = new Float64Array(X.memory.buffer, X.tracePtr(), n * 2), pts = new Array(n);
-  for(let i=0, q=0; i<n; i++, q+=2) pts[i] = { x: B[q], y: B[q+1] };
-  if(env.flowAcc){ env.flowAcc.n += X.traceAccN(); env.flowAcc.byFlow += X.traceAccFlow(); }
-  pts.maskExitIdx = X.traceExitIdx();
-  const fe = X.traceFlowEndIdx();
-  pts.flowEndIdx = fe >= 0 ? fe : null;
-  return pts;
+    const stepLen = STRAND_STEP_LEN; // 고정 보폭 — targetLen_img에서 역산하지 않음
+    const steps = Math.max(2, Math.round(targetLen_img / stepLen));
+    const pts = [{x:ix, y:sy_img}]; // 마스크 좌표계(maskW,maskH 기준)로 누적
+    // ── (6차) 실측 길이: 마스크 이탈 지점 추적 ──
+    // env.maskAt(헤어 마스크 알파 샘플러)이 있으면, 경로가 실제 인식된 머리카락
+    // 영역을 벗어나는 지점(연속 3스텝 이탈 — 마스크 노이즈 관용)을 기록한다.
+    // pts.maskExitIdx = "사진이 말하는 이 가닥의 실측 끝" 인덱스. stopAtExit이면
+    // 이탈 확정 즉시 추적 중단(줄이는 조정에선 그 뒤가 필요 없음 — 성능).
+    let _offRun = 0, _exitIdx = null;
+    // (7차) 결 불연속 점수 — pts.flowEndIdx = 실측 "겹 끝"(없으면 null)
+    let _cohEma = null, _discScore = 0, _flowEndIdx = null;
+    const _discThr = FLOW_DISC.thrMin + hashFract((jitterSeed + ix) * 12.9898) * FLOW_DISC.thrSpan;
+    // 뿌리(시작 컬럼) 기준으로 딱 한 번만 조회 — 가닥이 진행하며 컬럼이 옆으로
+    // 흘러가도 "이 가닥이 어디서 자라났는지"는 뿌리 위치로 고정하는 게 맞음.
+    // (2026-07-22) rootSec: 호출부(drawStrand)가 뿌리 실좌표로 판정한 섹션 —
+    // 컬/웨이브/프론트 바이어스가 전부 "그 가닥이 심긴 섹션"의 값을 쓴다.
+    const frontBias = frontDirBiasFor(ix, rootSec);
+    const curlAmt = curlAmtFor(ix, rootSec);         // gyeol 섹션별 컬 세기(절대 0~100)
+    const curlStrength = curlAmt / 100;              // 0~1 (9차: 결 추종 약화·진폭에 공용)
+    const waveT   = (waveWidthFor(ix, rootSec)) / 100; // gyeol 섹션별 웨이브 폭(0~1)
+    // baseDir: curl/wiggle을 얹기 전, "결방향만" 반영한 순수 진행방향.
+    // 다음 스텝의 orientation 블렌딩 기준(연속성 유지)으로 이것만 이어받는다.
+    // → curl 보정을 여기 포함시켜 이어받으면 매 스텝 같은 방향으로 계속
+    //   꺾이는 게 누적되어(부호가 안 바뀌는 sideDir 특성상) 긴 가닥일수록
+    //   결국 옆으로 거의 수평이 되어 뻗어나가는 문제가 있었음.
+    let baseDir = Math.PI/2;
+    /* ── 시작 방향 (2026-08-01) ────────────────────────────────────────
+       예전엔 무조건 π/2(아래)였다. 아래 주석이 설명하듯 처음 2스텝은 결 필드를
+       안 보는데(경계 픽셀이 structure tensor를 오염시킨다), 그 대신 쓰던 값이
+       "그냥 아래"였다는 뜻이다. 뿌리 흐름장은 <b>마스크 기하</b>에서 나오므로
+       그 오염이 없다 — 경계에서 오히려 가장 또렷하다(씨앗이 거기다).
+       그래서 모든 가닥이 아래로 출발하는 대신 <b>자기 뿌리에서 실제로 뻗는
+       쪽</b>으로 출발한다. 옆머리·정수리에서 특히 다르다. */
+    if(HAIR_FLOW.on && HAIR_FLOW.applyTo2D && hasOrientation){
+      const s0 = sampleOrientation(orientation, ix*ox, orientMaskW, sy_img*oy);
+      if(s0 && s0.fc >= HAIR_FLOW.minConf) baseDir = Math.atan2(s0.fy, s0.fx);
+    }
+
+    for(let s=0; s<steps; s++){
+      const cur = pts[pts.length-1];
+      let dir = baseDir;
+
+      // 처음 2스텝은 orientation 필드 참조를 건너뜀.
+      // 이유: 모든 가닥이 scalpY(두피 경계선) 바로 위에서 출발하는데,
+      // 그 경계 픽셀 자체가 "머리카락↔배경" 급격한 명암차 경계라
+      // Structure Tensor가 이 경계선 자체를 결로 착각해서 가로 방향을
+      // 결방향으로 잘못 계산함. 그 결과 모든 가닥이 시작하자마자
+      // 옆으로 꺾여서, 뷰 각도와 무관하게 두피 경계 높이에 가로
+      // "빗살 띠"가 생기는 근본 원인이었음.
+      // → 경계에서 살짝 벗어난 뒤(2스텝, 자연스러운 아래방향 진행)부터
+      //   결방향을 신뢰하고 따라가도록 함.
+      if(hasOrientation && s >= 2){
+        const sample = sampleOrientation(orientation, cur.x*ox, orientMaskW, cur.y*oy);
+        // 임계값을 0.12→0.05로 낮춤 — 기존엔 애매하게 낮은 coherence도 전부
+        // "못 믿는다"고 보고 중력으로 덮어버려서, 결이 약하게라도 있는 구간까지
+        // 필드 정보를 버리고 있었음. 결필드 원본 디버그로 실측한 결과 낮은
+        // coherence 지점도 완전 노이즈가 아니라 약하게나마 방향성이 있는
+        // 경우가 많았으므로, 진짜 노이즈(0.05 미만)만 중력으로 넘김.
+        if(sample.coherence > 0.05){
+          // sample.angle은 atan2 좌표계(0=+x축/가로, ±PI/2=+y축 방향/세로)로 계산된
+          // "결의 방향" 그 자체이며, cos/sin을 취하면 바로 진행 단위벡터가 된다.
+          // 단, 결방향은 선분이라 180도 모호성이 있음(angle과 angle+PI가 동일한 결)
+          // → 고정된 "아래쪽" 기준이 아니라 baseDir과 더 가까운 쪽을 선택해야
+          //   수평에 가까운 결(0도 경계)에서 지그재그 튐이 생기지 않음
+          let targetDir = sample.angle;
+          /* ── 180° 모호성 풀기 (2026-08-01) ──────────────────────────
+             예전: <b>가던 쪽</b>(baseDir)과 가까운 표현을 고른다.
+             문제: 그러면 필드가 잘못 튼 가닥을 교정하지 못하고 <b>굳힌다</b>.
+                   한번 안쪽(얼굴 쪽)으로 틀면 매 스텝 "네가 가던 쪽이 맞다"고
+                   답하고, 결과를 클립으로 잘라내도 조정하면 또 틀어진다.
+             지금: 뿌리→끝 흐름(측정값)과 같은 쪽을 고른다. 흐름이 애매한
+                   자리(거리장 능선, fc<minConf)에서만 예전 규칙으로 돌아간다.
+             ※ 측정한 <b>각도</b>(sample.angle)는 손대지 않는다. 정하는 건
+               부호 하나뿐이고, 그건 원래도 측정값이 아니라 추측이었다. */
+          const pol = HAIR_FLOW.applyTo2D ? flowPolarityFor(sample.angle, sample) : 0;
+          if(pol !== 0){
+            if(pol < 0) targetDir += Math.PI;               // 측정된 뿌리→끝 흐름
+          } else {
+            const dc = wrapPi(targetDir - baseDir);          // 모르는 자리 → 예전 규칙
+            if(Math.abs(dc) > Math.PI/2) targetDir += Math.PI;
+          }
+          if(env.flowAcc){ env.flowAcc.n++; if(pol !== 0) env.flowAcc.byFlow++; }
+          // coherence가 높을수록 결방향을 강하게 따름, 낮으면 이전 방향 유지 비중↑
+          // (9차) 컬이 셀수록 실측 직모 결의 추종을 약화 — 안 그러면 컬을 얹어도
+          // 사진의 직모 방향으로 계속 되돌아가 "직모 위 잔물결"에 그침. 컬 100%면
+          // 결 추종을 최대 65%까지 낮춰 아래 curl 웨이브가 형태를 주도하게 함.
+          let w = Math.min(1, sample.coherence * 1.3) * (1 - curlStrength * 0.65);
+          // 각도를 보간 (최단 회전 방향으로)
+          const delta = wrapPi(targetDir - baseDir);
+          /* 흐름이 "지금 반대로 가고 있다"고 하면 한 번에 되돌리지 않는다.
+             w가 1에 가까울 때 delta가 π 근처면 제자리에서 접혀 핀이 생긴다.
+             몇 스텝에 걸쳐 돌린다(스텝당 최대 45°). */
+          if(Math.abs(delta) > Math.PI/2) w = Math.min(w, HAIR_FLOW.maxTurn2D);
+          dir = baseDir + delta * w;
+          /* 겹 끝(결 불연속) 판정은 <b>선분</b> 기준으로 — 180° 접어서 본다.
+             안 접으면 극성 교정(큰 delta)을 결 불연속으로 오인해서, 방향을
+             바로잡는 순간 가닥을 종료시킨다. 질감의 끊김과 극성의 교정은
+             완전히 다른 사건이다. */
+          let deltaLine = delta;
+          if(deltaLine >  Math.PI/2) deltaLine -= Math.PI;
+          if(deltaLine < -Math.PI/2) deltaLine += Math.PI;
+          // (7차) 결 불연속 점수 — 마스크 안(_exitIdx 미확정)에서만, 초반 4스텝 제외
+          if(_flowEndIdx === null && _exitIdx === null && s >= 4){
+            if(Math.abs(deltaLine) > FLOW_DISC.dirJump && sample.coherence > 0.2) _discScore += FLOW_DISC.wDir;
+            if(_cohEma !== null && _cohEma > FLOW_DISC.dipMin && sample.coherence < _cohEma * FLOW_DISC.dipRatio) _discScore += FLOW_DISC.wDip;
+            if(_discScore >= _discThr) _flowEndIdx = pts.length - 1;
+          }
+          _cohEma = (_cohEma === null) ? sample.coherence : _cohEma * 0.7 + sample.coherence * 0.3;
+        } else {
+          // 결방향을 못 믿는 구간(coherence 낮음 — 대부분 마스크 밖 ext 구간에서 발생).
+          // "중력"으로 명명: 실제 머리카락도 뿌리 쪽은 결방향(웨이브·컬)을 유지하지만
+          // 끝으로 갈수록 자체 무게 때문에 점점 아래로 처짐. 그래서 이 복원력을
+          // 상수로 고정하지 않고 진행할수록(s/steps↑) 커지게 해서, 마스크를 막
+          // 벗어난 시점의 baseDir이 대각선이어도 끝에 가서는 결국 아래쪽으로
+          // 붙잡히도록 함. (예전엔 0.15 고정이라 대각선 방향을 거의 그대로
+          // 유지한 채 곧게 뻗어나가 눈썹을 가로지르는 등의 문제가 있었음)
+          const restore = wrapPi(Math.PI/2 - baseDir);
+          // TEST: 얼굴박스 사각 블록 원인 검증용 임시 스위치. true면 중력 복원력을 0으로 만들어
+          // ext 구간이 baseDir(결방향)을 그대로 유지하게 함. 블록이 옅어지면 중력이 증폭 원인 확정.
+          // → 검증 완료, 원인 아니었음(스위치는 제거, 기록만 남김). clamp만으로는 대각선 처짐을 못 막아 중력 복원.
+          const gravityPull = 0.15 + (s/steps) * 0.35; // 시작 0.15 → 끝 0.5
+          dir = baseDir + restore * gravityPull;
+          // (7차) 강한 결이 갑자기 사라짐(신뢰도 붕괴)도 겹 끝 증거 — 마스크 안에서만
+          if(_flowEndIdx === null && _exitIdx === null && s >= 4 && _cohEma !== null && _cohEma > 0.3){
+            _discScore += FLOW_DISC.wDip;
+            if(_discScore >= _discThr) _flowEndIdx = pts.length - 1;
+          }
+          if(_cohEma !== null) _cohEma *= 0.7; // 저신뢰 표본 → EMA 감쇠
+        }
+      }
+
+      // 방향 상한(clamp) 제거됨 — 기존엔 진행 방향이 아래(PI/2) 기준 ±60도를
+      // 못 넘게 강제해서, coherence가 높아 결방향이 뚜렷한 구간에서도 결이
+      // 실제로 옆으로 흐르거나 위로 말리면 그 형태를 못 그리고 억지로
+      // 아래쪽으로 눌러버리는 제한이었음. "결필드를 그대로 재현한다"는
+      // 방향과 정면으로 충돌하는 규칙이라 제거. base(마스크 안) 구간은
+      // destination-in clip이 최종적으로 실제 머리 모양 밖을 걸러주므로
+      // 안전장치 역할은 clip이 대신한다.
+
+      // ── (8차) 연장(마스크 이탈 후) 구간 방향 수렴 ──
+      // 마스크 밖은 실측 결 데이터가 없는 구간 — 길이를 늘렸을 때 위/옆으로
+      // 이탈한 가닥이 그 방향 그대로 뻗쳐 실루엣 밖 "삐죽 가닥"이 되던 문제
+      // (실기기 스크린샷: 정수리 위 스파이크·관자놀이 낙수). 이탈 확정 후엔
+      // 매 스텝 아래(중력) 방향으로 강하게 수렴시켜 자연스럽게 늘어지게 함.
+      if(_exitIdx !== null){
+        const _rest = wrapPi(Math.PI/2 - dir);
+        dir += _rest * 0.45;
+      }
+
+      baseDir = dir; // 다음 스텝 기준은 curl 적용 전 방향으로 저장 (누적 방지)
+
+      // curl 슬라이더 + 자연스러운 미세 흔들림 추가 (완전 직선 방지)
+      // — 이번 스텝의 "이동"에만 적용하고 baseDir에는 반영하지 않으므로 누적되지 않음
+      // wiggleGrowth: 진행할수록(s/steps) 흔들림 폭을 키운다. 가닥 개수(numSections/numMid/numFine)는
+      // 길이와 무관하게 고정인데, 가닥이 길어질수록(scaledLen↑) 같은 개수가 더 넓은 영역에 퍼져서
+      // 가닥 사이 간격이 벌어지고 "세로줄"처럼 분리되어 보이는 문제가 있었음. 시작 지점 근처는
+      // 기존과 거의 동일하게 촘촘히 유지하고, 끝으로 갈수록 좌우로 더 크게 흔들리게 해서
+      // 인접 가닥끼리 자연스럽게 겹치도록(overlap) 만들어 그 틈을 시각적으로 메운다.
+      const wiggleGrowth = 1 + (s/steps) * 1.8;
+      const wiggle = (Math.sin((s+jitterSeed)*0.9) * 0.12 + ((typeof HAIR_SEED !== 'undefined' && HAIR_SEED.on === false ? Math.random() : hashFract(jitterSeed * 12.9898 + s * 78.233 + ix * 0.0137 + sy_img * 0.0071)) - 0.5)*0.10) * wiggleGrowth;   // (11-24) 고정 난수 — 같은 가닥은 매번 같은 흔들림
+      // curl: 기존엔 가닥 전체에 걸쳐 한 번만 크게 휘는 반원(sin 반 주기) 형태라, 결방향(orientation)과
+      // 충돌하면 갑자기 옆으로 삐져나가는 모양이 생겼음. 파마머리/라면 면발처럼 일정한 파장으로
+      // 완만하게 반복되는 웨이브로 변경 — curl 슬라이더는 진폭(구불거림 정도)만 조절.
+      // 웨이브 폭(펌 로드 사이즈, state.waveWidth 0~100): 로드가 작을수록(값↓)
+      // 파장이 짧아져 촘촘한 스파이럴, 클수록(값↑) 파장이 길어져 느슨한 웨이브.
+      // 실제 기법 그대로 — 로드 사이즈가 진폭이 아니라 "몇 번 감기느냐(파장)"를 결정.
+      const CURL_WAVELENGTH_STEPS = 3 + waveT * 15; // 3(촘촘)~18(느슨) — gyeol 섹션별 웨이브 폭
+      const curlPhase = (s / CURL_WAVELENGTH_STEPS) * Math.PI * 2;
+      // ── 펌 진폭/위상 보정(2026-07-22) — "펌 조정이 안 먹힌다" 수정 ──
+      // ① 진폭 계수 0.07→0.45: 예전 값은 컬 100%여도 방향 흔들림이 최대 ±4°
+      //    (횡편차로 환산하면 마스크폭 768px 기준 약 2px)라 화면에서 식별 자체가
+      //    불가능했음. 0.45면 컬 100%에서 ±26° 스윙(횡편차 약 12px) — 확실히
+      //    보이면서 기본값 30%에선 ±7.7°로 여전히 은은함.
+      // ② 위상을 뿌리 컬럼(ix) 기준으로 정렬: 예전엔 jitterSeed(가닥 인덱스 기반,
+      //    사실상 무작위)만 써서 이웃 가닥끼리 파형이 전부 어긋나 서로 상쇄돼
+      //    보였음. 실제 펌은 이웃 모발이 같은 로드에 감겨 파형이 나란함 —
+      //    인접 컬럼(Δix≈3)이면 위상차 0.15rad 수준으로 결이 맞고, jitterSeed는
+      //    약하게만 섞어 완전히 기계적인 줄무늬는 피함.
+      // (9차) 진폭 0.45→0.85: 실측 직모 추종을 위에서 약화한 만큼 웨이브가 실제
+      // 형태를 만들도록 진폭을 키움(컬 100%면 ±49° 스윙). 컬 30%(기본)에선 ±14°.
+      const curlComponent = Math.sin(curlPhase + ix*0.05 + jitterSeed*0.15) * curlStrength * 0.85;
+      // front.line 바이어스: 뿌리 근처(s=0)에서 가장 강하고 끝으로 갈수록 약해짐
+      // (실제로도 앞머리 스타일링은 뿌리 쪽 방향이 인상을 좌우하고, 끝쪽은 결방향·
+      // 중력에 자연스럽게 맡기는 게 더 사실적) — frontBias가 0(front 섹션 아님/
+      // line=50)이면 곱해도 0이라 기존 동작과 완전히 동일.
+      const frontBiasDecay = 1 - (s/steps) * 0.6;
+      const travelDir = dir + curlComponent + wiggle + frontBias * frontBiasDecay;
+
+      // 실제 전진: travelDir은 "이미지 평면에서의 각도"이며 y축 기준 아래가 양수
+      const dx = Math.cos(travelDir) * stepLen;
+      const dy = Math.sin(travelDir) * stepLen;
+      pts.push({x: cur.x + dx, y: cur.y + dy});
+
+      // (6차) 마스크 이탈 실측 — 시작 2스텝은 경계 노이즈라 검사 생략(orientation과 동일)
+      if(maskAt && _exitIdx === null && s >= 2){
+        const np = pts[pts.length-1];
+        if(maskAt(np.x, np.y)){ _offRun = 0; }
+        else {
+          _offRun++;
+          if(_offRun >= 3){
+            _exitIdx = pts.length - 1 - _offRun; // 마지막으로 마스크 안이었던 점
+            if(stopAtExit) break;
+          }
+        }
+      }
+      // (7차) 줄이는 조정에선 결 불연속(겹 끝) 확정 시에도 추적 조기 중단
+      if(stopAtExit && _flowEndIdx !== null) break;
+    }
+
+    pts.maskExitIdx = (_exitIdx !== null) ? Math.max(1, _exitIdx) : (pts.length - 1);
+    pts.flowEndIdx = (_flowEndIdx !== null) ? Math.max(1, _flowEndIdx) : null;
+    return pts;
 }
 
 /* ════════════════════════════════════════
@@ -585,55 +745,6 @@ function isHairPixelAt(maskInf, x, y){
   return rm[yi*w + xi] === 1;
 }
 
-/* ── core.wasm 로더 (2026-12-12) ─────────────────────────────────────
-   파일 받기(fetch)는 index.html 인라인 스크립트가 맡는다(window.__SPCORE_BYTES) — js/에는 네트워크 호출을 두지 않는다(test ⑬).
-   여기서는 받은 바이트를 _trImports와 함께 인스턴스로 만들기만 한다. 실패하면 C.error에 남기고, 계산 함수가 __spcoreFail로 안내한다. */
-(function () {
-  if (typeof window === 'undefined' || window.__SPCORE) return;
-  var C = window.__SPCORE = { ready: false, x: null, waiters: [], error: null };
-  var imp = { env: { abort: function () { throw new Error('core abort'); }, seed: function () { return Date.now(); } } };
-  var env = imp.env; for (var k in _trImports) env[k] = _trImports[k];
-  var go = function (r) { C.x = r.instance.exports; C.ready = true; var w = C.waiters.splice(0); for (var i = 0; i < w.length; i++) try { w[i](C.x); } catch (e) {} };
-  var src = window.__SPCORE_BYTES;
-  if (typeof WebAssembly === 'undefined') { C.error = 'WebAssembly 미지원'; console.error('[core] WebAssembly 미지원'); return; }
-  if (!src || typeof src.then !== 'function') { C.error = 'index.html 로더(__SPCORE_BYTES) 없음'; console.error('[core] ' + C.error); return; }
-  src.then(function (b) { return WebAssembly.instantiate(b, imp); }).then(go)
-    .catch(function (e) { C.error = e && e.message ? e.message : String(e); console.error('[core] load failed', e); });
-})();
-
-var _pxSlots = new WeakMap(), _pxSlotOwner = [], _pxTick = 0, _pxUse = [];
-function _pxSlotFor(X, maskInf) {
-  var buf = maskInf.photoRGB, sl = _pxSlots.get(buf);
-  if (sl != null && _pxSlotOwner[sl] === buf) { _pxUse[sl] = ++_pxTick; return sl; }
-  var best = 0;
-  for (var i = 0; i < 8; i++) { if (_pxSlotOwner[i] == null) { best = i; break; } if ((_pxUse[i] || 0) < (_pxUse[best] || 0)) best = i; }
-  var w = maskInf.maskW | 0, h = maskInf.maskH | 0, rm = maskInf.reasonMask;
-  if (!(w > 0 && h > 0) || buf.length < w * h * 3) return -1;
-  X.imgAlloc(best, w, h, rm ? 1 : 0);
-  new Uint8Array(X.memory.buffer, X.imgRgbPtr(best), w * h * 3).set(buf.subarray ? buf.subarray(0, w * h * 3) : buf);
-  if (rm) {
-    var mv = new Uint8Array(X.memory.buffer, X.imgMaskPtr(best), w * h);
-    for (var k = 0; k < w * h; k++) mv[k] = rm[k] === 1 ? 1 : 0;
-  }
-  _pxSlots.set(buf, best); _pxSlotOwner[best] = buf; _pxUse[best] = ++_pxTick;
-  return best;
-}
-/* 조각별 [실측?, r, g, b] — 계산은 core.wasm. 못 쓰면 null */
-function _pxSample(maskInf, pts, K, mode, fb) {
-  var C = window.__SPCORE, X = C && C.ready ? C.x : null;
-  if (!X) __spcoreFail('_pxSample');
-  if (!pts) return null;
-  if (pts.length > X.ptsMax()) __spcoreFail('_pxSample 점 수 ' + pts.length + ' > ' + X.ptsMax());
-  var slot = _pxSlotFor(X, maskInf);
-  if (slot < 0) return null;
-  var P = new Float64Array(X.memory.buffer, X.ptsPtr(), pts.length * 2);
-  for (var i = 0, o = 0; i < pts.length; i++) { P[o++] = pts[i].x; P[o++] = pts[i].y; }
-  var hit = X.sample(slot, pts.length, K, +maskInf.w || 0, +maskInf.h || 0, mode,
-    fb ? 1 : 0, HAIR_PIXEL_COLOR.blend, fb ? fb.r : 0, fb ? fb.g : 0, fb ? fb.b : 0);
-  if (hit < 0) __spcoreFail('_pxSample 계산 실패');
-  return { hit: hit, r: new Float64Array(X.memory.buffer, X.resPtr(), K * 4) };
-}
-
 /* 가닥 경로를 따라 색을 읽어 segments개로 묶는다.
    반환: css 색 문자열 배열(길이 = segments). 실측이 하나도 없으면 null을 돌려
    호출부가 예전 경로(단색)를 그대로 타게 한다 — 새 실패 모드를 만들지 않기 위함. */
@@ -642,15 +753,26 @@ function sampleStrandColors(maskInf, pts, fallbackCss){
   const K = Math.max(1, HAIR_PIXEL_COLOR.segments|0);
   if(K < 2 || !pts || pts.length < 2) return null;
   const fb = parseRGBTriple(fallbackCss);
-  const S = _pxSample(maskInf, pts, K, 0, fb);
-  if(!S || !S.hit) return null;
   const out = new Array(K);
-  let lastCss = fallbackCss;
+  let hit = 0, lastCss = fallbackCss;
   for(let k=0; k<K; k++){
-    const o = k*4;
-    if(!S.r[o]){ out[k] = lastCss; continue; }
-    lastCss = out[k] = `rgb(${S.r[o+1]},${S.r[o+2]},${S.r[o+3]})`;
+    // 조각 한가운데의 픽셀을 대표색으로. 양 끝만 읽으면 조각 안 변화를 놓친다.
+    const t = (k + 0.5) / K;
+    const i = Math.min(pts.length-1, Math.max(0, Math.round(t * (pts.length-1))));
+    const c = photoRGBAt(maskInf, pts[i].x, pts[i].y);
+    if(!c){ out[k] = lastCss; continue; }   // 마스크 밖(연장 구간) → 직전 색 유지
+    hit++;
+    let r = c[0], g = c[1], b = c[2];
+    if(fb){
+      const m = HAIR_PIXEL_COLOR.blend;
+      r = r*m + fb.r*(1-m); g = g*m + fb.g*(1-m); b = b*m + fb.b*(1-m);
+    }
+    lastCss = out[k] = `rgb(${r|0},${g|0},${b|0})`;
   }
+  if(!hit) return null;
+  /* 뿌리 쪽 조각이 마스크 밖이면(세그멘테이션이 두피선 위를 놓친 경우) 그 조각들이
+     폴백색으로 남는다 — 뿌리만 딴 색으로 뜬다. 첫 실측색으로 거꾸로 메운다.
+     끝 쪽은 위 루프의 lastCss가 이미 이어 주므로 여기선 앞쪽만 본다. */
   let first = -1;
   for(let k=0; k<K; k++){ if(out[k] !== fallbackCss){ first = k; break; } }
   for(let k=0; k<first; k++) out[k] = out[first];
@@ -678,22 +800,41 @@ function sampleProjectedStrandColors(maskInf, ipts, baked, fallbackCss, dyeCss){
   if(!HAIR_PIXEL_COLOR.on || !maskInf || !maskInf.photoRGB) return baked;
   const K = Math.max(1, HAIR_PIXEL_COLOR.segments|0);
   if(K < 2 || !ipts || ipts.length < 2) return baked;
-  const lut = (HAIR_DYE.on && dyeCss) ? dyeLUTFor(dyeCss, maskInf.avgHairColor || maskInf.avgColor) : null;
+  /* ── 염색(2026-09-02) ──────────────────────────────────────────────
+     dyeCss가 오면 <b>섞지 않는다</b>. 사진 픽셀의 밝기만 읽어 LUT로 바꾼다 —
+     명암 구조는 사진에서, 색은 염색에서(위 HAIR_DYE 배너). 예전 blend 경로는
+     HAIR_DYE.on=false면 그대로 돈다. */
+  const lut = (HAIR_DYE.on && dyeCss) ? dyeLUTFor(dyeCss, maskInf.avgHairColor) : null;
   const fb = parseRGBTriple(lut ? null : fallbackCss);
-  const S = _pxSample(maskInf, ipts, K, 1, lut ? null : fb);
-  if(!S || !S.hit) return baked;
-  const out = new Array(K), got = new Array(K).fill(false);
-  let lastCss = null;
+  const out = new Array(K);
+  const got = new Array(K).fill(false);   // 그 조각을 <b>실측</b>했는가(폴백과 구분)
+  let hit = 0, lastCss = null;
   for(let k=0; k<K; k++){
-    const o = k*4;
-    if(!S.r[o]){
+    // 조각 한가운데 점을 대표로 — 2D와 같은 규약(양 끝만 읽으면 조각 안 변화를 놓친다)
+    const t = (k + 0.5) / K;
+    const i = Math.min(ipts.length-1, Math.max(0, Math.round(t * (ipts.length-1))));
+    const q = ipts[i];
+    const c = isHairPixelAt(maskInf, q.x, q.y) ? photoRGBAt(maskInf, q.x, q.y) : null;
+    if(!c){
+      // 원본에 머리가 없는 자리(늘린 구간·얼굴 위로 넘어간 구간)
+      /* 염색 중이면 굽힌 색(=사진 색)으로 메우면 그 자리만 원래 머리색이 뜬다.
+         직전 실측색(이미 염색된 값) → 염색색 순으로 메운다. */
       out[k] = lut ? (lastCss || dyeCss) : ((baked && baked[k]) || lastCss || fallbackCss);
       continue;
     }
-    got[k] = true;
-    if(lut){ lastCss = out[k] = lut[dyeIndexOf(S.r[o+1], S.r[o+2], S.r[o+3])]; continue; }
-    lastCss = out[k] = `rgb(${S.r[o+1]},${S.r[o+2]},${S.r[o+3]})`;
+    hit++; got[k] = true;
+    let r = c[0], g = c[1], b = c[2];
+    if(lut){ lastCss = out[k] = lut[dyeIndexOf(r,g,b)]; continue; }
+    if(fb){
+      const m = HAIR_PIXEL_COLOR.blend;
+      r = r*m + fb.r*(1-m); g = g*m + fb.g*(1-m); b = b*m + fb.b*(1-m);
+    }
+    lastCss = out[k] = `rgb(${r|0},${g|0},${b|0})`;
   }
+  // 한 조각도 못 읽었으면 굽힌 색을 그대로(그것도 없으면 null = 예전 단색 경로)
+  if(!hit) return baked;
+  /* 뿌리 쪽 조각이 못 읽힌 채 남아 있고 굽힌 색도 없으면 첫 실측색으로 거꾸로
+     메운다 — 2D의 sampleStrandColors와 같은 처리(뿌리만 딴 색으로 뜨는 것 방지). */
   let first = 0;
   while(first < K && !got[first]) first++;
   for(let k=0; k<first; k++){ if(!(baked && baked[k])) out[k] = out[first]; }

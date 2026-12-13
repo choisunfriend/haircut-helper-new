@@ -249,32 +249,28 @@ const CURL3D_R_MAX = 0.070; // 큰 로드(웨이브폭 100%) — 느슨한 큰 �
    그대로 두고 그 안의 웨이브만 깎는다. 폴리라인 길이는 줄어드는데(웨이브가
    없어졌으니 당연하다) 화면상 머리 길이·부피는 안 변한다.
 ══════════════════════════════════════════════════════════════════ */
-/* [core.wasm 2026-12-12] 기하 연산은 core.wasm(assembly/geom.ts) — 연결 도우미 */
-function _gX(){ const C = window.__SPCORE; return C && C.ready ? C.x : null; }
-function _gIn(X, pts){
-  const n = pts.length, B = new Float64Array(X.memory.buffer, X.geomInPtr(), n * 3);
-  for(let i=0, o=0; i<n; i++, o+=3){ const p = pts[i]; B[o] = p.x; B[o+1] = p.y; B[o+2] = p.z; }
-}
-function _gOut(X, m, from, out){
-  const B = new Float64Array(X.memory.buffer, X.geomOutPtr(), m * 3);
-  for(let i=from, o=from*3; i<m; i++, o+=3) out.push({ x:B[o], y:B[o+1], z:B[o+2] });
-  return out;
-}
-function _gOk(X, pts){
-  if(!X) __spcoreFail('3D 가닥 기하');
-  if(pts.length > X.geomMax()) __spcoreFail('3D 가닥 점 수 ' + pts.length + ' > ' + X.geomMax());
-  return true;
-}
-
 const BASE_RESET = { straighten: 0, passes: 24, lambda: 0.5 };
 function straightenStrand3D(pts, k){
   if(!(k > 0) || !pts || pts.length < 3) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
   const n = pts.length;
   const passes = Math.max(1, Math.round(BASE_RESET.passes * Math.min(1, k)));
   const lam = BASE_RESET.lambda * Math.min(1, k);
-  _gIn(X, pts);
-  return _gOut(X, X.straighten(n, passes, lam), 0, []);
+  let cur = new Array(n), nxt = new Array(n);
+  for(let i=0;i<n;i++) cur[i] = { x:pts[i].x, y:pts[i].y, z:pts[i].z };
+  for(let s=0;s<passes;s++){
+    nxt[0] = cur[0]; nxt[n-1] = cur[n-1];
+    for(let i=1;i<n-1;i++){
+      const a = cur[i-1], b = cur[i], c = cur[i+1];
+      nxt[i] = { x: b.x + lam*((a.x+c.x)/2 - b.x),
+                 y: b.y + lam*((a.y+c.y)/2 - b.y),
+                 z: b.z + lam*((a.z+c.z)/2 - b.z) };
+    }
+    const t = cur; cur = nxt; nxt = t;
+  }
+  /* 여기서 끝. 길이를 다시 늘리는 단계는 <b>없다</b>(위 ⚠ 참조).
+     양 끝이 고정된 평활은 볼록결합이라 가닥이 원래 점들의 볼록껍질 밖으로
+     나갈 수 없다 — 두상 밖으로 뻗는 활 모양이 원리적으로 생기지 않는다. */
+  return cur;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -421,19 +417,36 @@ function curlStrand3D(pts, curlAmt, waveT, curlDir){
   // (옛 57) 스타일의 로드 배수(마네킹 가닥) — 작게 줄여 말고 다시 키움(17b SPEC_PASS)
   if(typeof SPEC_PASS !== 'undefined' && SPEC_PASS._wantsRod(pts, curlAmt)) return SPEC_PASS._rodCurl(arguments, a => curlStrand3D.apply(this, a));
   if(!pts || pts.length < 3 || !(curlAmt > 0)) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
+  const arc = arcLength3D(pts);
+  if(arc < 1e-5) return pts;
+  // 로드(웨이브폭) 반경 — 머리 전체 고정. 루프 지름을 정한다.
   const R = curlRodRadius(waveT);
-  const tight = Math.pow(Math.max(0, Math.min(100, curlAmt)) / 100, CURL3D_FIX.ampGamma);
+  /* ── 컬 세기도 되돌렸다 — 같은 이유다 (2026-08-30 5차) ────────────────────
+     4차는 이 값도 "감은 횟수 vs 굴곡 크기"의 절충으로 보고 0.86을 골랐다.
+     그 틀 자체가 틀렸다(위 curlRodRadius 배너). 컬 세기는 <b>가닥이 로드 모양을
+     얼마나 따라갔나</b>이고, 0이면 생머리 1이면 로드 그대로다. 그 사이를 어떻게
+     비틀 근거가 없다 — 파생량 두 개를 재서 고를 문제가 아니었다.
+     그래서 ampGamma = 1(손대지 않음)로 되돌린다.
+     ⚠ 4차가 "10~40 네 칸이 8%p"라고 적은 표는 <b>단위 버그</b>가 섞인 값이었다
+       (waveT에 0~1이 아니라 0~100을 넣고 쟀다). 바로잡고 다시 재면 컬은
+       0~100에서 단조롭고 이탈도 17.3%p로 죽은 구간이 아니다.
+     ⓘ 여기서 비트는 대신 손을 대야 할 곳이 있다면 radiusGamma(0.5)와 피치식
+       (2.6−2.28·tight)이다. 그 둘은 실측 근거 없이 들어온 모양 상수라 언젠가
+       실기기에서 재야 한다 — 눈금이 아니라 <b>모형</b>의 문제다. */
+  const tight = Math.pow(Math.max(0, Math.min(100, curlAmt)) / 100,
+                         CURL3D_FIX.ampGamma); // 컬 세기 0~1
+  // 컬 세기 = ① 로드 밀착도(나선 반경 A) + ② 코일 촘촘함(피치 b).
+  // 반경은 <b>로드</b>가 정한다(위 CURL3D_FIX 주석). tight는 0에서 0이 되게만 한다.
   const A = R * Math.pow(tight, CURL3D_FIX.radiusGamma);
-  _gIn(X, pts);
-  if(!CURL3D_FIX.spine){
-    const arc = X.arcLen(pts.length);
-    if(arc < 1e-5) return pts;
-    const b = R * (2.6 - 2.28 * tight);
-    const perRad = Math.sqrt(A*A + b*b) || 1e-4;
-    const thetaMax = arc / perRad, turns = thetaMax / (2*Math.PI);
-    const M = Math.max(pts.length, Math.min(400, Math.ceil(turns * 12) + 2));
-    const root = pts[0];
+  const b = R * (2.6 - 2.28 * tight);        // 피치비 2.6R(느슨)→0.32R(탱탱)
+  const perRad = Math.sqrt(A*A + b*b) || 1e-4;
+  const thetaMax = arc / perRad;             // 총 감김 각 — 긴 가닥일수록 여러 바퀴
+  const axisLen = b * thetaMax;              // 스프링이 남긴 축길이 (= arc·b/perRad ≤ arc)
+  const turns = thetaMax / (2*Math.PI);
+  const M = Math.max(pts.length, Math.min(400, Math.ceil(turns * 12) + 2));
+  const root = pts[0];
+
+  if(!CURL3D_FIX.spine){                     // ── 예전 동작(직선축) — A/B용
     const core = _v3norm(_v3sub(pts[pts.length-1], root));
     let up = {x:0,y:1,z:0};
     if(Math.abs(core.y) > 0.94) up = {x:1,y:0,z:0};
@@ -442,13 +455,47 @@ function curlStrand3D(pts, curlAmt, waveT, curlDir){
     for(let i=1;i<=M;i++){
       const theta = thetaMax * (i/M), env = Math.min(1, i/(M*0.12 + 1e-6));
       const base = _v3add(root, _v3scale(core, b*theta));
-      out0.push(_v3add(base, _v3add(_v3scale(u0, Math.cos(theta)*A*env), _v3scale(v0, Math.sin(theta)*A*env))));
+      out0.push(_v3add(base, _v3add(_v3scale(u0, Math.cos(theta)*A*env),
+                                    _v3scale(v0, Math.sin(theta)*A*env))));
     }
     return out0;
   }
-  const m = X.curlSpine(pts.length, R, A, tight, curlDir || 0);
-  if(m < 0) return pts;
-  return _gOut(X, m, 1, [pts[0]]);
+
+  // ── 등뼈 = 원래 가닥의 앞 axisLen 구간을 호길이 등간격으로 다시 뜬 것
+  const cum = [0];
+  for(let i=1;i<pts.length;i++) cum.push(cum[i-1] + _v3len(_v3sub(pts[i], pts[i-1])));
+  const spine = [];
+  for(let i=0;i<=M;i++) spine.push(_pointAtArc(pts, cum, axisLen * (i/M)));
+
+  /* 시작 기준 벡터 — 뿌리에서 <b>두상 바깥</b>을 향하는 수평 방향. 이게 있어야
+     모든 가닥의 컬 위상이 같은 뜻을 갖는다(그래야 "방향"을 손잡이로 줄 수 있다). */
+  let T = _v3norm(_v3sub(spine[1], spine[0]));
+  const rl = _fh2(root.x, root.z);
+  let ref = rl > 1e-4 ? { x: root.x/rl, y: 0, z: root.z/rl } : { x: 1, y: 0, z: 0 };
+  const strip = (r, t)=>{
+    const d = r.x*t.x + r.y*t.y + r.z*t.z;
+    const q = { x: r.x - d*t.x, y: r.y - d*t.y, z: r.z - d*t.z };
+    return (_v3len(q) < 1e-6) ? null : _v3norm(q);
+  };
+  let u = strip(ref, T) || strip({x:0,y:1,z:0}, T) || strip({x:1,y:0,z:0}, T);
+  const phase0 = (Math.max(-100, Math.min(100, curlDir || 0)) / 100) * Math.PI;
+
+  const out = [root];
+  for(let i=1;i<=M;i++){
+    const Tp = _v3norm(_v3sub(spine[i], spine[i-1]));
+    if(_v3len(_v3sub(spine[i], spine[i-1])) > 1e-9){
+      const un = strip(u, Tp);               // 평행이송(회전 최소화) — 꼬임 방지
+      if(un) u = un;
+      T = Tp;
+    }
+    const v = _v3norm(_v3cross(T, u));
+    const theta = phase0 + thetaMax * (i/M);
+    const env = Math.min(1, i / (M*0.12 + 1e-6)); // 뿌리 근처 테이퍼(부착 유지)
+    const rad = A * env;
+    out.push(_v3add(spine[i], _v3add(_v3scale(u, Math.cos(theta)*rad),
+                                     _v3scale(v, Math.sin(theta)*rad))));
+  }
+  return out;
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1369,14 +1416,20 @@ function mapStrandFromRoot(pts, at){
    되돌리기: CURL3D_FIX.droopWithCurl = false. */
 function gravityDroop3D(pts, curlAmt){
   if(!pts || pts.length < 3) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
+  const arc = arcLength3D(pts);
+  if(arc < 1e-5) return pts;
   const curlT = Math.max(0, Math.min(100, curlAmt))/100;
-  const hold = 1 - 0.6 * curlT;
+  const hold = 1 - 0.6 * curlT;                       // 강한 컬=덜 처짐(0.4~1)
+  /* (2026-09-21 배포본 반영) 컬이 셀수록 처짐을 추가로 줄인다 — × (1 − GRAV3D.curlK·curlT).
+     히피펌처럼 강한 컬이 중력에 늘어져 컬 덩어리가 풀려 보이던 것. GRAV3D는 아래 VOLUME3D 옆.
+     (typeof 가드는 이 함수가 파일 로드 뒤에만 불리므로 TDZ 문제 없음) */
   const amt = (CURL3D_FIX.droopWithCurl ? curlT * hold : hold)
             * Math.max(0, 1 - (typeof GRAV3D !== 'undefined' ? GRAV3D.curlK : 0) * curlT);
-  _gIn(X, pts);
-  if(X.arcLen(pts.length) < 1e-5 || !(amt > 0)) return pts;
-  return _gOut(X, X.droop(pts.length, amt, GRAV3D_STRENGTH), 1, [pts[0]]);
+  if(!(amt > 0)) return pts;
+  return mapStrandFromRoot(pts, (p, t)=>{
+    const sag = GRAV3D_STRENGTH * arc * t * t * amt;  // 끝으로 갈수록 가속(t²) 아래로
+    return { x: p.x, y: p.y - sag, z: p.z };
+  });
 }
 
 /* ──────────────────────────────────────────────────────────────────
@@ -1699,6 +1752,7 @@ function volumeStrand3D(pts, volumeVal, sec){
   if(!pts || pts.length < 2) return pts;
   const lift = volumeLiftHead(pts[0], volumeVal);
   if(!lift) return pts;
+  // 가닥별 세기 k = 섹션 배율 × (1 ± 격자 노이즈)
   let k = 1;
   if(sec && VOLUME3D.secK && typeof VOLUME3D.secK[sec] === 'number') k *= VOLUME3D.secK[sec];
   if(VOLUME3D.noise > 0){
@@ -1706,16 +1760,18 @@ function volumeStrand3D(pts, volumeVal, sec){
     k *= 1 + VOLUME3D.noise * (2*_volHash(Math.floor(r.x/cell), Math.floor(r.y/cell), Math.floor(r.z/cell)) - 1);
   }
   if(!(k > 0)) return pts;
+  // 삐침 가닥: 다른 해시(칸 좌표에 +7,+13,+3)로 flyFrac 확률에 걸리면 끝이 (i/n)²로 더 들린다
   let fly = 0;
   if(VOLUME3D.flyFrac > 0 && VOLUME3D.flyAmp > 0){
     const cell = (VOLUME3D.cellCm || 1.5) / _volCmPerUnit(), r = pts[0];
     const h = _volHash(Math.floor(r.x/cell) + 7, Math.floor(r.y/cell) + 13, Math.floor(r.z/cell) + 3);
     if(h < VOLUME3D.flyFrac) fly = VOLUME3D.flyAmp * (0.5 + h / VOLUME3D.flyFrac * 0.5);
   }
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
-  const th = Math.max(0, Math.min(1, VOLUME3D.tipHold || 0));
-  _gIn(X, pts);
-  return _gOut(X, X.volumeMap(pts.length, lift.x*k, lift.y*k, lift.z*k, fly, VOLUME3D.RAMP, th), 1, [pts[0]]);
+  const L = { x:lift.x*k, y:lift.y*k, z:lift.z*k };
+  return mapStrandFromRoot(pts, (p, t, i, n)=>{
+    const w = volumeWeightAt(i, n) + (fly > 0 ? fly * (i/n) * (i/n) : 0);
+    return { x:p.x + L.x*w, y:p.y + L.y*w, z:p.z + L.z*w };
+  });
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -1732,14 +1788,18 @@ function volumeStrand3D(pts, volumeVal, sec){
 const FLOW3D = { AMP: 0.16 };
 function flowCurlStrand3D(pts, flowVal){
   if(!pts || pts.length < 2 || !flowVal) return pts;
-  const f = Math.max(-100, Math.min(100, flowVal)) / 100;
+  const f = Math.max(-100, Math.min(100, flowVal)) / 100;   // +=바깥말음, -=안말음
   const root = pts[0];
-  const rl = _fh2(root.x, root.z);
-  if(rl < 1e-4) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
+  const rx = root.x, rz = root.z;
+  const rl = _fh2(rx, rz);
+  if(rl < 1e-4) return pts;                                  // 세로축 위 — 말 방향이 없음
   const E = getHeadEllipsoid();
-  _gIn(X, pts);
-  return _gOut(X, X.flowMap(pts.length, root.x/rl, root.z/rl, FLOW3D.AMP * f * Math.max(E.a, E.c)), 1, [pts[0]]);
+  const ux = rx/rl, uz = rz/rl;                              // 바깥 반경 방향(수평)
+  const amp = FLOW3D.AMP * f * Math.max(E.a, E.c);
+  return mapStrandFromRoot(pts, (p, t)=>{
+    const w = t*t;                                           // 끝으로 갈수록 급격히
+    return { x:p.x + ux*amp*w, y:p.y, z:p.z + uz*amp*w };
+  });
 }
 
 /* 두상 공간의 한 점 P에서, 머리 기준 방향 d를 두피 접선으로 투영한 벡터.
@@ -1773,14 +1833,12 @@ function scalpTangentAt(P, d, E){
    d    — 돌릴 방향(뿌리가 정한다. 가닥이 움직여도 안 바뀐다)
    frac — 세기(뿌리가 정한다). 두피에 수직인 지점은 null = 방향 없음. */
 function scalpDirAt(d, E, frac){
-  const fn = (P)=>{
+  return (P)=>{
     const t = scalpTangentAt(P, d, E);
     const l = _fh3(t.x, t.y, t.z);
-    if(l < 1e-5) return null;
-    return { x:t.x/l*frac, y:t.y/l*frac, z:t.z/l*frac };
+    if(l < 1e-5) return null;                                // 두피에 수직 = 방향 없음
+    return { x:t.x/l*frac, y:t.y/l*frac, z:t.z/l*frac };     // 방향만 점마다, 세기는 뿌리
   };
-  fn._sd = { d, frac };
-  return fn;
 }
 /* ── 미는 게 아니라 <b>방향을 돌린다</b> (2026-07-27 2차 수정) ──────────────
    사용자: "완전히 넘겼을 때는 끝이 올라가는 게 아니라, 일단 <b>뿌리쪽부터</b>
@@ -1939,16 +1997,80 @@ const BEND3D = { carry: true };
 function bendStrandToDir3D(pts, dirAt, ramp, tail, E, hugCurl){
   const hugK = hugCurlFactor(hugCurl);
   if(!pts || pts.length < 2) return pts;
-  const X = _gX(); _gOk(X, pts);
-  if(!dirAt || !dirAt._sd) __spcoreFail('bendStrandToDir3D: scalpDirAt 아닌 방향 함수');
+  const n = pts.length - 1;
+  const out = [pts[0]];
+  let cx = pts[0].x, cy = pts[0].y, cz = pts[0].z;
   const H = SCALP_HUG;
   const hugOn = !!(H.on && E && E.a > 1e-9 && E.b > 1e-9 && E.c > 1e-9);
-  const d = dirAt._sd.d;
-  X.setShape(E ? E.a : NaN, E ? E.b : NaN, E ? E.c : NaN, HUG_STEER.rotate ? 1 : 0, HUG_STEER.into);
-  _gIn(X, pts);
-  const m = X.bend(pts.length, d.x, d.y, d.z, dirAt._sd.frac, ramp, tail,
-                   hugOn ? 1 : 0, hugK, H.lift, H.band, H.strength, BEND3D.carry ? 1 : 0);
-  return _gOut(X, m, 1, [pts[0]]);
+  /* 이 가닥이 <b>자란</b> 껍질. 목표는 "두피에 붙이기"가 아니라 "자기가 난
+     자리 근처로 되돌리기"다 — 정수리에서 난 가닥을 두피까지 눌러 버리면
+     볼륨이 통째로 사라진다. */
+  const qRoot = hugOn ? scalpShellAt(pts[0], E).q : 0;
+  const qWant = qRoot + (hugOn ? H.lift : 0);
+  let M = null;                                  // 누적 <b>눕힘</b> 회전(빗질은 안 넣는다)
+  for(let i=1;i<pts.length;i++){
+    let vx = pts[i].x - pts[i-1].x, vy = pts[i].y - pts[i-1].y, vz = pts[i].z - pts[i-1].z;
+    const L = _fh3(vx, vy, vz);
+    if(L > 1e-9){
+      let u = { x:vx/L, y:vy/L, z:vz/L };
+      if(BEND3D.carry && M){                     // ① 지금까지 눕힌 만큼을 물려받는다
+        u = _sleekApply(M, u);
+        const ul = _fh3(u.x, u.y, u.z) || 1;
+        u = { x:u.x/ul, y:u.y/ul, z:u.z/ul };
+      }
+      const d = dirAt({ x:cx, y:cy, z:cz });
+      const dl = d ? _fh3(d.x, d.y, d.z) : 0;
+      let k = 0, g = null, w = u;
+      if(dl > 1e-9){
+        g = { x:d.x/dl, y:d.y/dl, z:d.z/dl };
+        k = Math.min(1, combWeightAt(i, n, ramp, tail) * dl);
+        if(k > 0){
+          /* ② 빗질 — <b>k로 고정된 tilt</b>. 누적시키지 않는다(위 배너: 누적하면
+             세기 구배가 사라져 가르마 선이 없어진다). */
+          let bx = u.x*(1-k) + g.x*k, by = u.y*(1-k) + g.y*k, bz = u.z*(1-k) + g.z*k;
+          let bl = _fh3(bx, by, bz);
+          if(bl < 1e-6){ bx=g.x; by=g.y; bz=g.z; bl=1; }   // 정반대라 상쇄된 경우
+          w = { x:bx/bl, y:by/bl, z:bz/bl };
+        }
+      }
+      const uComb = w;                            // 여기까지가 빗질 몫
+      /* ③ 되돌림 조향 — 뜬 만큼 접선 쪽으로 회전(steerDownToScalp).
+         빼기가 아니라 회전이라 <b>법선으로 자란 가닥도 눕는다</b>. */
+      if(hugOn && hugK > 0 && k > 0){             // (2026-09-21) 강한 컬이면 hugK=0 → 건너뜀
+        const sh = scalpShellAt({ x:cx, y:cy, z:cz }, E);
+        const over = sh.q - qWant;
+        if(over > 0) w = steerDownToScalp(w, sh, Math.min(1, over/H.band)*H.strength*hugK*k, g);
+      }
+      /* ④ 눕힘 증분만 <b>정착</b>시킨다 — 다음 마디가 이 자세에서 이어간다. */
+      if(BEND3D.carry){
+        const R = _sleekRotate(uComb, w);
+        if(R) M = M ? _sleekMul(R, M) : R;
+        /* 바닥 — 정착시키면 파고듦이 새 실패 모드다(8/30 1차와 같은 이유).
+           뿌리 껍질보다 안으로 들어갈 방향이면 법선 성분을 잘라 미끄러뜨린다. */
+        if(hugOn){
+          const nq = scalpShellAt({ x:cx + w.x*L, y:cy + w.y*L, z:cz + w.z*L }, E);
+          if(nq.q < qRoot){
+            const sh2 = scalpShellAt({ x:cx, y:cy, z:cz }, E);
+            const dn = w.x*sh2.nx + w.y*sh2.ny + w.z*sh2.nz;
+            if(dn < 0){
+              let tx = w.x - sh2.nx*dn, ty = w.y - sh2.ny*dn, tz = w.z - sh2.nz*dn;
+              const tl = _fh3(tx, ty, tz);
+              if(tl > 1e-9){
+                const nw = { x:tx/tl, y:ty/tl, z:tz/tl };
+                const R2 = _sleekRotate(w, nw);
+                if(R2) M = M ? _sleekMul(R2, M) : R2;
+                w = nw;
+              }
+            }
+          }
+        }
+      }
+      vx = w.x*L; vy = w.y*L; vz = w.z*L;         // 길이 보존(9차 규약)
+    }
+    cx += vx; cy += vy; cz += vz;
+    out.push({ x:cx, y:cy, z:cz });
+  }
+  return out;
 }
 /* ══════════════════════════════════════════════════════════════════
    정돈(SLEEK) — "머리가 <b>눌러붙어</b> 깔끔하게 정리된다" (2026-08-26)
@@ -2092,15 +2214,77 @@ function sliderResponse(v, gamma){
 function sleekStrand3D(pts, sleekVal){
   if(!SLEEK3D.on || !pts || pts.length < 2) return pts;
   const s = sliderResponse(Math.max(0, Math.min(100, sleekVal || 0)), SLEEK3D.GAMMA);
-  if(s <= 0) return pts;
+  if(s <= 0) return pts;                       // 예전 동작과 <b>산술까지</b> 동일
   let E = null;
   try{ E = getHeadEllipsoid(); }catch(e){FALLBACK.err('14:2219',e)}
   if(!E || !(E.a > 1e-9 && E.b > 1e-9 && E.c > 1e-9)) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
   const K = SLEEK3D;
-  X.setShape(E.a, E.b, E.c, HUG_STEER.rotate ? 1 : 0, HUG_STEER.into);
-  _gIn(X, pts);
-  return _gOut(X, X.sleek(pts.length, s, K.lift, K.band, K.strength, K.ramp, K.carry ? 1 : 0), 1, [pts[0]]);
+  const qRoot = scalpShellAt(pts[0], E).q;
+  const qWant = qRoot + K.lift;                // 목표 껍질 — 뿌리가 정한다
+  const qFloor = qRoot;                        // 바닥 — 여기보다 안쪽으론 못 든다
+  const n = pts.length - 1;
+  const out = [pts[0]];
+  let cx = pts[0].x, cy = pts[0].y, cz = pts[0].z;
+  let M = null;                                // 누적 회전(없으면 항등)
+  for(let i=1;i<pts.length;i++){
+    let vx = pts[i].x - pts[i-1].x, vy = pts[i].y - pts[i-1].y, vz = pts[i].z - pts[i-1].z;
+    const L = _fh3(vx, vy, vz);
+    if(L > 1e-9){
+      let u = { x:vx/L, y:vy/L, z:vz/L };
+      if(K.carry && M){                        // ① 지금까지의 꺾임을 물려받는다
+        u = _sleekApply(M, u);
+        const ul = _fh3(u.x, u.y, u.z) || 1;
+        u = { x:u.x/ul, y:u.y/ul, z:u.z/ul };
+      }
+      let w = u;
+      /* 뿌리 근처는 안 건드린다 — 거기는 원래 두피에 붙어 있고, 건드리면
+         volume이 만든 리프트를 지운다. ramp 지점부터 선형으로 살아난다. */
+      const t = i / n;
+      const ww = t <= K.ramp ? 0 : (t - K.ramp) / (1 - K.ramp);
+      if(ww > 0){
+        const sh = scalpShellAt({ x:cx, y:cy, z:cz }, E);
+        const over = sh.q - qWant;
+        if(over > 0){                           // <b>안쪽으로만</b> 민다(이미 누운 가닥은 안 건드림)
+          const pull = Math.min(1, over / K.band) * K.strength * s * ww;
+          /* (2026-08-30 2차) 빼기 → <b>접선 쪽 회전</b>. 8/30 1차 배너가 적어 둔
+             "법선으로 곧게 자란 가닥은 아예 안 눕는다(전부 0.0°)"를 실제로 고치는
+             자리다 — 누적만으로는 첫 증분이 0이라 못 구했다. steerDownToScalp이
+             SCALP_HUG와 공용 단일 출처다. 되돌리기: HUG_STEER.rotate = false */
+          const nw = steerDownToScalp(u, sh, pull, null);
+          if(nw !== u){
+            if(K.carry){                        // ② 증분 회전을 <b>고정</b>한다
+              const R = _sleekRotate(u, nw);
+              if(R) M = M ? _sleekMul(R, M) : R;
+            }
+            w = nw;
+          }
+        }
+      }
+      /* ③ 바닥 — 뿌리 껍질 안쪽으로 들어갈 방향이면 접선으로 미끄러뜨린다.
+         "두피에 파묻히면 렌더에서 머리가 사라진다"(9차 안전선)의 구현. */
+      if(K.carry){
+        const nq = scalpShellAt({ x:cx + w.x*L, y:cy + w.y*L, z:cz + w.z*L }, E);
+        if(nq.q < qFloor){
+          const sh2 = scalpShellAt({ x:cx, y:cy, z:cz }, E);
+          const dn = w.x*sh2.nx + w.y*sh2.ny + w.z*sh2.nz;
+          if(dn < 0){
+            let tx = w.x - sh2.nx*dn, ty = w.y - sh2.ny*dn, tz = w.z - sh2.nz*dn;
+            const tl = _fh3(tx, ty, tz);
+            if(tl > 1e-9){
+              const nw = { x:tx/tl, y:ty/tl, z:tz/tl };
+              const R = _sleekRotate(w, nw);
+              if(R) M = M ? _sleekMul(R, M) : R;
+              w = nw;
+            }
+          }
+        }
+      }
+      vx = w.x*L; vy = w.y*L; vz = w.z*L;       // 길이 보존
+    }
+    cx += vx; cy += vy; cz += vz;
+    out.push({ x:cx, y:cy, z:cz });
+  }
+  return out;
 }
 /* ── 넘김이 가르마를 <b>덮어쓰고 있었다</b> (2026-08-30) ────────────────────
    파이프라인은 ④가르마 → ⑤넘김이고, 둘 다 bendStrandToDir3D로 결 방향을 돌린다.
@@ -2403,11 +2587,27 @@ function lengthStrand3D(pts, ratio){
     return pts;
   }
   if(!pts || pts.length < 2 || !(ratio > 0) || Math.abs(ratio-1) < 1e-6) return pts;
-  const X = _gX(); if(!_gOk(X, pts)) return pts;
-  _gIn(X, pts);
-  const m = X.lengthStrand(pts.length, ratio);
-  if(m < 0) return pts;
-  const kept = X.geomKept();
-  return _gOut(X, m, kept, pts.slice(0, kept));
+  // 누적 호길이
+  const seg = [], cum = [0];
+  for(let i=1;i<pts.length;i++){ const d=_v3len(_v3sub(pts[i],pts[i-1])); seg.push(d); cum.push(cum[i-1]+d); }
+  const total = cum[cum.length-1]; if(total < 1e-9) return pts;
+  const target = total * ratio;
+  if(ratio < 1){
+    // 트림: target 호길이 지점까지 포인트 취하고 마지막은 보간
+    const out = [pts[0]];
+    for(let i=1;i<pts.length;i++){
+      if(cum[i] <= target){ out.push(pts[i]); }
+      else { const t=(target-cum[i-1])/(seg[i-1]||1e-9); out.push(_v3add(pts[i-1], _v3scale(_v3sub(pts[i],pts[i-1]), t))); break; }
+    }
+    return out.length>=2 ? out : pts;
+  } else {
+    // 연장: 원본 전체 + 마지막 방향으로 (target-total) 만큼 추가 스텝
+    const out = pts.slice();
+    const dir = _v3norm(_v3sub(pts[pts.length-1], pts[pts.length-2]));
+    const step = total / (pts.length-1);
+    let added = 0; const extra = target - total; let cur = pts[pts.length-1];
+    while(added < extra){ const d=Math.min(step, extra-added); cur=_v3add(cur,_v3scale(dir,d)); out.push(cur); added+=d; }
+    return out;
+  }
 }
 
