@@ -207,7 +207,7 @@ var STRAND_SELECT = (function () {
       cursor = document.createElement('div');
       cursor.id = 'strandSelectCursor';
       cursor.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:61;display:none;border-radius:50%;' +
-        'border:2px solid rgba(255,255,255,.7);box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.35);background:rgba(255,255,255,.08);';
+        'border:2px solid rgba(255,214,64,.95);box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.35);background:rgba(255,214,64,.12);';
       document.body.appendChild(cursor);
     }
   }
@@ -236,7 +236,7 @@ var STRAND_SELECT = (function () {
     var rect = m.renderer.domElement.getBoundingClientRect();
     g.save(); g.beginPath(); g.rect(rect.left, rect.top, rect.width, rect.height); g.clip();
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.6;
+    g.strokeStyle = 'rgba(255,206,40,.9)'; g.lineWidth = 1.6;
     g.beginPath();
     var list = strandsNow();
     for (var i = 0; i < list.length; i++) {
@@ -358,8 +358,8 @@ var STRAND_SELECT = (function () {
       '#strandSelectBar .ss-row .btn{flex:1;font-size:13px;padding:10px;}' +
       '#strandSelectBar .ss-row .btn:disabled{opacity:.4;}' +
       '#strandSelectBar .ss-brush{display:flex;align-items:center;gap:10px;font-size:12px;}' +
-      '#strandSelectBar .ss-brush input{flex:1;accent-color:#ffffff;}' +
-      '#strandSelectBar .ss-dot{flex-shrink:0;border-radius:50%;background:rgba(255,255,255,.6);}' +
+      '#strandSelectBar .ss-brush input{flex:1;accent-color:#ffce28;}' +
+      '#strandSelectBar .ss-dot{flex-shrink:0;border-radius:50%;background:rgba(255,206,40,.85);}' +
       '#strandSelectBar .ss-count{font-size:11px;opacity:.7;text-align:center;}';
     document.head.appendChild(st);
   }
@@ -542,7 +542,7 @@ var STRAND_SELECT = (function () {
       }
       if (pts !== st.pts || p.color) {
         out = Object.assign({}, st, { pts: pts });
-        if (p.color) { out.color = p.color; out.dye = p.color; out.colors = null; stat.color++; }
+        if (p.color) { out.color = p.color; out.colors = null; stat.color++; }
       }
     } catch (e) { stat.fail++; logErr('가닥 조정', e); out = st; }
     return done(out);
