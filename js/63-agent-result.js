@@ -30,6 +30,14 @@ var AGENT_RESULT = (function () {
     maxH: 960,          // 영상·그림 세로 최대 px (가로는 화면 비율)
     bg: '#bdb6af',      // 3D 무대 밝은 색(19-stage-backdrop 의 기본) — 영상엔 투명이 없어서 바탕을 깔아 둠
     vbps: 2500000,      // 영상 비트레이트
+    // (2026-12-14) 보낼 곳마다 모양 — 안경(Meta Ray-Ban Display 600×600 HUD)은 검정 = 투명이라
+    //   검정 바탕 + 정사각형에 몸 전체를 맞춰 넣고, 모델 윤곽을 따라 회색 띠(좁은 무대)를 깔아
+    //   검은 머리·옷이 그 위에 보이게 함. band = 띠 두께(화면 폭 대비), stageGray = 띠 밝기(0~1)
+    profiles: {
+      glasses: { size: 600, square: true, bg: '#000', band: 0.03, stageGray: 0.45, vbps: 1200000 },
+      tv:      { maxH: 1080, vbps: 3000000 },
+      chat:    { maxH: 960 }
+    },
     last: null
   }, W.AGENT_RESULT || {});
 
@@ -55,8 +63,8 @@ var AGENT_RESULT = (function () {
       box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:9999;padding:14px;border-radius:14px;'
         + 'background:rgba(34,28,22,.96);color:#f3eadf;font:500 13px/1.5 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.35);';
       var msg = document.createElement('div');
-      msg.textContent = L('입어 본 모습을 그림 1장과 4초 영상으로 만들어, 추천해 준 AI에게 보낼까요? 안경·TV에서 볼 수 있어요. 사진 원본은 보내지 않고, 7일 뒤 지워져요.',
-        'Send a picture and a 4-second turnaround of this try-on to the AI that recommended it? You can then see it on glasses or a TV. Your photos stay on this phone, and the result is deleted after 7 days.');
+      msg.textContent = L('입어 본 모습을 추천해 준 AI에게 보낼까요? 사진 원본은 보내지 않아요.',
+        'Send this try-on to the AI that recommended it? Your photos stay on this phone.');
       var row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:8px;margin-top:10px;justify-content:flex-end;';
       function btn(t, primary, v) {
@@ -75,21 +83,46 @@ var AGENT_RESULT = (function () {
   }
 
   /* ── 그리기 ────────────────────────────────────────────────────── */
-  function makeStage(m) {
+  function profileFor(dt) { return Object.assign({ maxH: R.maxH, vbps: R.vbps }, (R.profiles || {})[dt] || {}); }
+
+  function makeStage(m, P) {
     var src = m.renderer.domElement;
-    var s = Math.min(1, R.maxH / Math.max(1, src.height));
-    var w = Math.max(2, Math.round(src.width * s / 2) * 2), h = Math.max(2, Math.round(src.height * s / 2) * 2);   // 짝수(H.264)
+    var w, h, dx = 0, dy = 0, dw, dh;
+    if (P.square) {                            // 정사각형 안에 화면 전체를 맞춰 넣음(잘라내지 않음 — 남는 곳은 검정 = 안경에서 투명)
+      w = h = P.size;
+      var k = Math.min(w / src.width, h / src.height);
+      dw = Math.round(src.width * k); dh = Math.round(src.height * k); dx = (w - dw) >> 1; dy = (h - dh) >> 1;
+    } else {
+      var s = Math.min(1, P.maxH / Math.max(1, src.height));
+      w = Math.max(2, Math.round(src.width * s / 2) * 2); h = Math.max(2, Math.round(src.height * s / 2) * 2);   // 짝수(H.264)
+      dw = w; dh = h;
+    }
     var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     var cx = cv.getContext('2d');
-    var bg = stageColor();
+    var bg = P.bg || stageColor();
+    var canFilter = 'filter' in cx;
+    var band = null;
+    if (P.band && canFilter) {
+      var bcv = document.createElement('canvas'); bcv.width = w; bcv.height = h;
+      var r = Math.max(3, Math.round(w * P.band)), off = [];
+      [[r / 2, 8], [r, 16]].forEach(function (q) { for (var i = 0; i < q[1]; i++) { var a = i / q[1] * Math.PI * 2; off.push([Math.round(Math.cos(a) * q[0]), Math.round(Math.sin(a) * q[0])]); } });
+      band = { cv: bcv, cx: bcv.getContext('2d'), g: Math.max(0, Math.min(1, P.stageGray || 0.45)), off: off };
+    }
     function draw(rotY) {
       m.headGroup.rotation.y = rotY;
       try { if (typeof GPU_DIET !== 'undefined' && GPU_DIET.markDirty) GPU_DIET.markDirty(); } catch (e) {}
       m.renderer.render(m.scene, m.camera);
       cx.fillStyle = bg; cx.fillRect(0, 0, w, h);
-      cx.drawImage(src, 0, 0, w, h);           // 같은 작업 안에서 옮겨야 함(preserveDrawingBuffer 없음)
+      if (band) {                              // 3D 바탕이 투명(alpha)이라 모델 모양만 회색으로 한 번 칠하고(필터 1번), 사방으로 밀어 찍어 넓힌 띠 = 좁은 무대
+        band.cx.clearRect(0, 0, w, h);
+        band.cx.filter = 'brightness(0) invert(' + band.g + ')';
+        band.cx.drawImage(src, dx, dy, dw, dh);
+        band.cx.filter = 'none';
+        for (var i = 0; i < band.off.length; i++) cx.drawImage(band.cv, band.off[i][0], band.off[i][1]);
+      }
+      cx.drawImage(src, dx, dy, dw, dh);       // 같은 작업 안에서 옮겨야 함(preserveDrawingBuffer 없음)
     }
-    return { cv: cv, draw: draw, w: w, h: h };
+    return { cv: cv, draw: draw, w: w, h: h, vbps: P.vbps };
   }
 
   function pickMime() {
@@ -102,7 +135,7 @@ var AGENT_RESULT = (function () {
     var mime = pickMime();
     if (!mime || !st.cv.captureStream) return null;
     var stream = st.cv.captureStream(0), track = stream.getVideoTracks()[0];
-    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: R.vbps });
+    var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: st.vbps || R.vbps });
     var chunks = [];
     rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     var done = new Promise(function (r) { rec.onstop = r; });
@@ -151,7 +184,7 @@ var AGENT_RESULT = (function () {
       m.renderer.domElement.style.pointerEvents = 'none';
       toast(L('결과를 만드는 중… (약 ' + (R.seconds + 2) + '초)', 'Making the result… (about ' + (R.seconds + 2) + 's)'));
       await sleep(600);                                   // 옷 겹침·늘어뜨리기 같은 뒷정리가 끝나게
-      var st = makeStage(m);
+      var st = makeStage(m, profileFor(job.dt));
       st.draw(0);                                         // 정면
       var card = await toJpeg(st.cv);
       var clip = job.dt === 'chat' ? null : await recordTurn(st, 0);   // 대화창은 그림만
@@ -178,6 +211,6 @@ var AGENT_RESULT = (function () {
     return out;
   };
 
-  console.log(TAG + ' 설치 — 에이전트 링크로 입혀 본 3D를 그림 1장 + ' + R.seconds + '초 영상으로 만들어(손님이 [보내기]를 누르면) 그 작업에 올림 · 끄기 AGENT_RESULT.on=false');
+  console.log(TAG + ' 설치 — 에이전트 링크로 입혀 본 3D를 그림(+안경·TV면 4초 영상)으로 만들어 에이전트가 정한 곳으로 보냄(쇼핑몰은 저장 없이 넘김) · 끄기 AGENT_RESULT.on=false');
   return R;
 })();
