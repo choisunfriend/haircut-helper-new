@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Today's Stylepeek</title>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261129a">
+<link rel="stylesheet" href="styles.css?v=20261202cam">
 </head>
 <body>
 <div id="app">
@@ -27,6 +27,7 @@
         <div class="live-frame"><i></i><i></i><i></i><i></i></div>
         <div class="shoot-now">지금 찍으세요</div>
         <div class="live-angle hide" id="liveAngleChip">각도 측정 준비 중…</div>
+        <button type="button" class="cam-flip" id="camFlipBtn" onclick="flipCamera()">🔄 후면 카메라</button>
         <div class="cap-hint" id="captureHint">정면을 가이드 안에 맞춰주세요</div>
       </div>
       <div class="angle-strip">
@@ -85,7 +86,7 @@
                 title="내가 등록한 스타일만 삭제할 수 있어요">🗑 삭제</button>
         <button class="btn btn-ghost" id="salonUploadBtn" style="flex:1.4;" onclick="uploadStyleToSalon()" disabled
                 title="고른 내 스타일을 내 미용실 헤어스타일로 올립니다">✂ 미용실에 올리기</button>
-        <button class="btn btn-primary" id="toAdjustBtn" style="flex:2;" onclick="navTo('adjust')" disabled>조정하기 →</button>
+        <button class="btn btn-primary" id="toAdjustBtn" style="flex:2;" onclick="navTo('adjust')" disabled>3D로 보기 →</button>
       </div>
     </section>
     <section class="screen" id="screen-adjust">
@@ -99,9 +100,7 @@
         <button class="debug-btn mask-debug-btn" id="maskDebugToggle" onclick="toggleMaskDebug()">가닥 보기</button>
         <button class="debug-btn raw-debug-btn" id="rawDebugToggle" onclick="toggleRawDebug()">원본 결 보기</button>
         <button class="debug-btn field-debug-btn" id="fieldDebugToggle" onclick="toggleFieldDebug()">결필드 원본</button>
-        <button class="debug-btn" id="diagInfoToggle" onclick="toggleDiagInfo()" style="right:auto;left:8px;bottom:8px;">진단정보</button>
         <div id="diagInfoBox" style="display:none;position:absolute;left:8px;bottom:44px;right:8px;background:rgba(0,0,0,0.85);color:#0f0;font-family:monospace;font-size:10px;padding:8px;border-radius:6px;white-space:pre-wrap;z-index:50;max-height:200px;overflow:auto;"></div>
-        <div class="seg-status" id="segStatus"></div>
         <div class="view-zoom" id="adjustZoomBar">
           <button onclick="adjustViewStep(1/1.3)" title="축소">−</button>
           <span id="adjustZoomPct">100%</span>
@@ -179,7 +178,6 @@
         <div class="stage-bloom" aria-hidden="true"></div>
         <div class="stage-light" aria-hidden="true"></div>
         <div class="preview-tag" id="model3dTag">범용 3D 두상 · 확정 스타일 적용</div>
-        <button class="debug-btn mask-debug-btn" id="strandDebugToggle" onclick="toggleStrandDebug()">기준면 보기</button>
         <div class="view-zoom" id="model3dZoomBar">
           <button onclick="model3dZoomStep(1/1.3)" title="축소">−</button>
           <span id="model3dZoomPct">100%</span>
@@ -189,7 +187,7 @@
         <div class="model3d-hint" style="position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--text-muted);background:rgba(0,0,0,0.4);padding:4px 10px;border-radius:10px;">드래그 회전 · 두 손가락(Shift+드래그) 이동 · 핀치(휠) 확대</div>
       </div>
       <div style="display:flex;gap:8px;padding:10px 14px 14px;flex-shrink:0;">
-        <button class="btn btn-ghost" style="flex:1;font-size:13px;" onclick="navTo('result')">← 결과</button>
+        <button class="btn btn-ghost" style="flex:1;font-size:13px;" onclick="navTo('style')">← 스타일</button>
         <button class="btn btn-primary" style="flex:2;font-size:13px;" onclick="startNewCustomer()">새로 시작</button>
       </div>
     </section>
@@ -198,7 +196,6 @@
     <button class="nav-tab active" id="nav-capture" onclick="navTo('capture')"><span class="icon">📷</span>촬영</button>
     <button class="nav-tab" id="nav-style" onclick="navTo('style')" disabled><span class="icon">✂️</span>스타일</button>
     <button class="nav-tab" id="nav-adjust" onclick="navTo('adjust')" disabled><span class="icon">🎚️</span>조정</button>
-    <button class="nav-tab" id="nav-result" onclick="navTo('result')" disabled><span class="icon">🧥</span>결과</button>
     <button class="nav-tab" id="nav-model3d" onclick="navTo('model3d')" disabled><span class="icon">🧑</span>3D</button>
   </nav>
 </div>
@@ -208,41 +205,49 @@
   <div class="ai-overlay-text" id="aiOverlayText">분석 중…</div>
   <div class="ai-overlay-sub" id="aiOverlaySub">잠시만 기다려주세요</div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.17.0/dist/tf-core.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.17.0/dist/tf-backend-webgl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.17.0/dist/tf-converter.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/body-segmentation@1.0.1/dist/body-segmentation.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
-<!-- (2026-12-14 diet) 내장 몸·옷 glb+Draco — 21-body-base _loadGLBGroup -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script>
 <script>let __visionModulePromise=null;function loadVisionModule(){return!__visionModulePromise&&(__visionModulePromise=import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9')),__visionModulePromise;}</script>
 <!-- (2026-12-12) core.wasm — 가닥 추적·픽셀색(09)·3D 기하(14·17b) 계산 엔진. 받기만 여기서 일찍 시작하고 인스턴스는 09-strand-dye.js가 만든다.
      JS 폴백 없음: 못 받으면 계산 때 안내 후 멈춘다. core.wasm을 바꾸면 STYLEPEEK_WASM_V를 올릴 것. -->
 <script>window.STYLEPEEK_WASM_V='20261212wasm';window.__SPCORE_BYTES=(function(){try{return fetch((window.STYLEPEEK_WASM_URL||'js/core.wasm')+'?v='+window.STYLEPEEK_WASM_V).then(function(r){if(!r.ok)throw new Error('core.wasm HTTP '+r.status);return r.arrayBuffer();});}catch(e){return Promise.reject(e);}})();window.__SPCORE_BYTES.catch(function(){});</script>
 <script src="js/00b-fallback-report.js?v=20261212sa"></script>
+<script>window['__deferCam']=!![];</script>
+<script>/* (2026-12-05) AI 에이전트 링크(?from=agent)로 들어오면 — 61-agent-link.js 가 추천 스타일을 입힘
+   · 이번만 첫 안내를 건너뜀
+   · 마네킹으로 보므로 카메라 허용 요청을 입혀 보기가 끝날 때까지 보류(window.__agentNoCam). 끝나면 61 이 풀고, 촬영 화면에 가면 앱이 다시 켬
+   · (2026-12-06) 촬영·스타일 화면이 지나가는 동안 가림막(#agentVeil · AGENT_VEIL.show/hide)으로 덮음 — 3D 도착·촬영이 필요할 때 61 이 걷음, 3분 뒤 자동으로 걷힘 */
+try{if(/[?&]from=agent(&|$)/.test(location.search)){window.ONBOARD=Object.assign({},window.ONBOARD,{on:false});window.__agentNoCam=true;(function(){var ko=(document.documentElement.lang||navigator.language||'ko').toLowerCase().indexOf('ko')===0,v=document.createElement('div'),t=0;v.id='agentVeil';v.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#1b1714;color:#e8d5bf;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:-apple-system,system-ui,sans-serif;text-align:center;padding:24px';v.innerHTML='<div style="width:34px;height:34px;border:3px solid rgba(232,213,191,.25);border-top-color:#c98a4b;border-radius:50%;animation:agentVeilSpin 1s linear infinite"></div><div style="font-size:16px;font-weight:600">'+(ko?'추천받은 스타일을 입혀 보는 중이에요…':'Trying on your recommended styles…')+'</div><div style="font-size:13px;opacity:.7">'+(ko?'잠시만 기다려 주세요':'This takes a moment')+'</div><style>@keyframes agentVeilSpin{to{transform:rotate(360deg)}}</style>';function arm(){clearTimeout(t);t=setTimeout(function(){v.style.display='none'},180000)}window.AGENT_VEIL={show:function(){v.style.display='flex';arm()},hide:function(){clearTimeout(t);v.style.display='none'}};(document.body||document.documentElement).appendChild(v);arm()})();var md=navigator.mediaDevices,gum=md&&md.getUserMedia&&md.getUserMedia.bind(md);if(gum)md.getUserMedia=function(c){return window.__agentNoCam?Promise.reject(new DOMException('deferred for agent link','NotAllowedError')):gum(c)}}}catch(e){}</script>
+<script src="js/00-customer-lite.js?v=20261126a"></script>
 <script src="js/01-face-landmarker.js?v=20261207pitch2"></script>
 <script src="js/02-state-sections.js?v=20261017e"></script>
 <script src="js/03a-hair-mask.js?v=20261206f"></script>
-<script src="js/03b-mask-memory.js?v=20261208e9"></script>
+<script src="js/03b-mask-memory.js?v=20261209f"></script>
 <script src="js/04-structure-tensor.js?v=20261206f"></script>
-<script src="js/05-capture-nav.js?v=20261208fb"></script>
-<script src="js/06-ui-panels.js?v=20261212sa"></script>
+<script src="js/05-capture-nav.js?v=20261209near"></script>
+<script src="js/06-ui-panels.js?v=20261213sel"></script>
 <script src="js/07a-render-canvas.js?v=20261123v2"></script>
 <script src="js/07b-render-compare.js?v=20261206k"></script>
 <script src="js/08-cut-engine.js?v=20261013m"></script>
-<script src="js/09-strand-dye.js?v=20261212wasm2"></script>
+<script src="js/09-strand-dye.js?v=20261212wasm"></script>
 <script src="js/10-hair-render-2d.js?v=20261129lift0"></script>
 <script src="js/11-result-screen.js?v=20261013m"></script>
 <script src="js/12a-head-project.js?v=20261207tri"></script>
 <script src="js/12b-head-measure.js?v=20261206h"></script>
 <script src="js/13a-outfit-pose.js?v=20261206f"></script>
-<script src="js/13b-lift-fields.js?v=20261208e8"></script>
-<script src="js/13c-scalp-sections.js?v=20261212wasm"></script>
-<script src="js/14-hair-3d-ops.js?v=20261212wasm2"></script>
+<script src="js/13b-lift-fields.js?v=20261209f"></script>
+<script src="js/13c-scalp-sections.js?v=20261209a"></script>
+<script src="js/14-hair-3d-ops.js?v=20261212wasm"></script>
 <script src="js/14c-curl-bundle.js?v=20261206f"></script>  
 <script src="js/15-project-3d.js?v=20261206f"></script>
 <script src="js/16-style-spec-diag.js?v=20261123llr"></script>
 <script src="js/17a-mannequin.js?v=20261123scalp14"></script>
-<script src="js/17b-cut3d-piece.js?v=20261213wasm2"></script>
+<script src="js/17b-cut3d-piece.js?v=20261212s"></script>
 <script src="js/18-perf-i18n-boot.js?v=20261206f"></script>
 <script src="js/19-stage-backdrop.js?v=20261013m"></script>
 <script src="js/20-outfit-match.js?v=20261013m"></script>
@@ -268,21 +273,20 @@
 <script src="js/41-head-tilt.js?v=20261121c"></script>
 <script src="js/43-photo-amp-gain.js?v=20261121c"></script>
 <script src="js/44-i18n-offline.js?v=20261121c"></script>
-<script src="js/45-mask-cache.js?v=20261208e8"></script>
+<script src="js/45-mask-cache.js?v=20261209vc"></script>
 <script src="js/46-hair-shade-pro.js?v=20261124b"></script>
 <script src="js/47-style-io.js?v=20261206lift"></script>
 <script src="js/54-lift-depth.js?v=20261207m"></script>
 <script src="js/55-yaw-fuse.js?v=20261206f"></script>
-<script src="js/57-axis-yaw.js?v=20261208e8"></script>
-<script src="js/58-raw-stereo.js?v=20261208fb"></script>
+<script src="js/57-axis-yaw.js?v=20261209f"></script>
+<script src="js/58-raw-stereo.js?v=20261209f"></script>
 <script src="js/59-hair-cam-fit.js?v=20261208pts1"></script>
 <script src="js/60-part-line.js?v=20261206i"></script>
-<script src="js/61-eval8.js?v=20261208e8"></script>
-<script src="js/62-strand-select.js?v=20261213e"></script>
+<script src="js/48-customer.js?v=20261125a"></script>
+<script src="js/49-onboarding.js"></script>
+<script src="js/60-salon-book.js?v=20261213a"></script>
 <script src="js/61-agent-link.js?v=20261214b"></script>
-<script src="js/63-agent-result.js?v=20261214c"></script>
-
-
-<script data-goatcounter="https://choisunfriend.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
+<script src="js/63-agent-result.js?v=20261214b"></script>
+<script>/* (2026-11-30) 개발용 버튼 보기: 주소에 ?dev */try{if(/[?&]dev\b/.test(location.search))document.body.classList.add('dev')}catch(e){}</script>
 </body>
 </html>
