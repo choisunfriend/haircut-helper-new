@@ -411,7 +411,7 @@ var GPU_DIET = (function () {
       S.tfBefore = tfGpuMB();
       try { tf.env().set('WEBGL_DELETE_TEXTURE_THRESHOLD', 0); } catch (e) {}   // 풀어 준 텍스처를 쌓아 두지 않고 바로 지움
 
-      // 머리 분리(MediaPipe) · 몸 분리(TF.js) — segmenter가 둘 중 하나를 가리킴
+      // 머리 분리(MediaPipe hair) · 몸 분리(MediaPipe selfie · 12-14 전엔 TF.js) — 둘 다 close/dispose 있음
       var tfModels = [];
       if (typeof bodySegmenter !== 'undefined' && bodySegmenter) tfModels.push(bodySegmenter);
       if (segmenter && segmenter !== mpImageSegmenter && tfModels.indexOf(segmenter) < 0) tfModels.push(segmenter);

@@ -6,8 +6,69 @@
 /* ════════════════════════════════════════
    HAIR SEGMENTATION
    1차: MediaPipe ImageSegmenter (hair_segmentation 모델)
-   2차 폴백: TF.js SelfieSegmentation + HSV hair 필터
+   2차 폴백: 사람 윤곽(MediaPipe selfie) + HSV hair 필터 (2026-12-14 전엔 TF.js)
 ════════════════════════════════════════ */
+/* ══════════════════════════════════════════════════════════
+   사람 윤곽 세그멘터 — TF.js → MediaPipe (2026-12-14 diet)
+   ─────────────────────────────────────────────────────────
+   예전: 목 실측(bodySegmenter)과 헤어 폴백이 TF.js 4종(core·webgl·converter·body-segmentation)
+     + tfhub 셀피 모델을 따로 올렸다. 헤어·얼굴·포즈는 이미 MediaPipe tasks-vision이라
+     같은 일을 하는 엔진이 두 벌 — 앱 용량·시작 시간·GPU 메모리를 TF.js가 따로 먹었다.
+   지금: 같은 tasks-vision의 ImageSegmenter + selfie_segmenter.tflite(사람 확신도 1장).
+     <b>부르는 쪽은 그대로</b> — segmentPeople()/bodySegmentation.toBinaryMask() 를 같은 모양으로
+     흉내 내서 03b(extractHairMask · 사람 윤곽 나중에 채우기)는 한 줄도 안 바뀐다.
+     · 확신도 ≥ 0.5 = 사람 (예전 toBinaryMask(…, 0.5)와 같은 문턱)
+     · delegate CPU — 헤어 세그와 같은 이유(일부 기기 GPU 대리자가 클래스를 뒤섞는 버그)
+     · 모델 하나가 두 역할(목 실측 · 헤어 폴백)을 나눠 씀 — 예전 재사용 규칙 그대로
+   비교 기록: PERSON_SEG.last = { w, h, people(사람 픽셀 비율), ms }
+   ══════════════════════════════════════════════════════════ */
+var PERSON_SEG = { model: 'https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite', thresh: 0.5, last: null };
+async function createMpPersonSegmenter(){
+  const { FilesetResolver: FR, ImageSegmenter: IS } = await loadVisionModule();
+  const vision = await FR.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm');
+  const seg = await IS.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: PERSON_SEG.model, delegate: 'CPU' },
+    outputCategoryMask: false, outputConfidenceMasks: true, runningMode: 'IMAGE',
+  });
+  return {
+    _mp: seg,
+    kind: 'mp-selfie',
+    /* TF body-segmentation 과 같은 모양: [{ _conf, width, height }] (사람 없으면 []) */
+    segmentPeople(src){
+      const t0 = performance.now();
+      const r = seg.segment(src);
+      const cm = r && r.confidenceMasks && r.confidenceMasks[0];
+      if(!cm) return Promise.resolve([]);
+      const conf = new Float32Array(cm.getAsFloat32Array());
+      const w = cm.width, h = cm.height;
+      try{ cm.close(); }catch(e){}
+      let n = 0; for(let i=0;i<conf.length;i++) if(conf[i] >= PERSON_SEG.thresh) n++;
+      PERSON_SEG.last = { w, h, people: +(n / conf.length).toFixed(3), ms: Math.round(performance.now() - t0) };
+      return Promise.resolve(n ? [{ _conf: conf, width: w, height: h }] : []);
+    },
+    close(){ try{ seg.close(); }catch(e){} },
+    dispose(){ this.close(); },
+  };
+}
+/* TF.js 의 bodySegmentation.toBinaryMask 대역 — 위 세그멘터 결과만 받는다 */
+(function(){
+  const orig = (typeof bodySegmentation !== 'undefined') ? bodySegmentation : null;   // TF 스크립트가 남아 있으면 그쪽 결과는 그쪽으로
+  window.bodySegmentation = {
+    toBinaryMask(segs, fg, bg, _contour, thr){
+      const s = segs && segs[0];
+      if(!s || !s._conf) return orig ? orig.toBinaryMask.apply(orig, arguments) : Promise.resolve(null);
+      const w = s.width, h = s.height, th = (typeof thr === 'number') ? thr : PERSON_SEG.thresh;
+      const d = new Uint8ClampedArray(w * h * 4);
+      fg = fg || { r:0, g:0, b:0, a:255 }; bg = bg || { r:0, g:0, b:0, a:0 };
+      for(let i=0;i<w*h;i++){
+        const c = s._conf[i] >= th ? fg : bg, k = i*4;
+        d[k] = c.r; d[k+1] = c.g; d[k+2] = c.b; d[k+3] = c.a;
+      }
+      return Promise.resolve({ data: d, width: w, height: h });
+    },
+  };
+})();
+
 let segmenterReady = false;
 let segmenterError = false;
 let mpImageSegmenter = null; // MediaPipe Tasks Vision segmenter
@@ -44,20 +105,16 @@ async function initSegmenter(){
     return;
   } catch(e){
     window.__segDiag = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
-    FALLBACK.err('03a 머리 분할 MediaPipe → TF.js(색 필터 근사)', e);
+    FALLBACK.err('03a 머리 분할 MediaPipe → 사람 윤곽(색 필터 근사)', e);
   }
 
-  // ── 2차 폴백: TF.js SelfieSegmentation ──
+  // ── 2차 폴백: 사람 윤곽(MediaPipe selfie_segmenter) + 색 필터 ──
+  //   (2026-12-14 diet) 예전엔 TF.js SelfieSegmentation — 같은 일을 이미 올라와 있는 MediaPipe로.
   try{
-    await tf.ready();
-    await tf.setBackend('webgl');
-    segmenter = await bodySegmentation.createSegmenter(
-      bodySegmentation.SupportedModels.MediaPipeSelfieSegmentation,
-      { runtime:'tfjs', modelType:'general' }
-    );
+    segmenter = await createMpPersonSegmenter();
     segmenterReady = true;
-    state.segmenterType = 'TF.js';
-    console.log('TF.js SelfieSegmentation 폴백 준비 완료');
+    state.segmenterType = 'Selfie';
+    console.log('사람 윤곽(MediaPipe selfie) 폴백 준비 완료');
   } catch(e){
     console.warn('모든 Segmenter 로드 실패:', e);
     segmenter = null;
@@ -85,19 +142,14 @@ const _segmenterInitPromise = initSegmenter();
 let bodySegmenter = null;
 async function initBodySegmenter(){
   await _segmenterInitPromise; // state.segmenterType이 확정될 때까지 대기
-  if(state.segmenterType === 'TF.js' && segmenter){
+  if(state.segmenterType === 'Selfie' && segmenter){
     bodySegmenter = segmenter; // 이미 로드된 같은 모델 재사용
     console.log('목 실측용 바디 세그멘터: 헤어 폴백 모델 재사용');
     return;
   }
   try{
-    await tf.ready();
-    await tf.setBackend('webgl');
-    bodySegmenter = await bodySegmentation.createSegmenter(
-      bodySegmentation.SupportedModels.MediaPipeSelfieSegmentation,
-      { runtime:'tfjs', modelType:'general' }
-    );
-    console.log('목 실측용 바디 세그멘터 준비 완료');
+    bodySegmenter = await createMpPersonSegmenter();
+    console.log('목 실측용 바디 세그멘터 준비 완료 (MediaPipe selfie)');
   } catch(e){
     // ⚠ 정직한 한계: 이게 실패하면(구형 브라우저·메모리 부족 등) 목은 실측이
     // 아니라 예전 고정 반지름(0.42~0.5*widthFactor)으로 자동 폴백됨

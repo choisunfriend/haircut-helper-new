@@ -24,10 +24,6 @@
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@mediapipe/tasks-vision": "^0.10.9",
-    "@tensorflow-models/body-segmentation": "^1.0.1",
-    "@tensorflow/tfjs-backend-webgl": "^4.17.0",
-    "@tensorflow/tfjs-converter": "^4.17.0",
-    "@tensorflow/tfjs-core": "^4.17.0",
     "three": "^0.128.0",
     "@capacitor/android": "^7.6.10"
   },
