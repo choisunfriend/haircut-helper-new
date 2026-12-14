@@ -415,6 +415,9 @@ var GPU_DIET = (function () {
       var tfModels = [];
       if (typeof bodySegmenter !== 'undefined' && bodySegmenter) tfModels.push(bodySegmenter);
       if (segmenter && segmenter !== mpImageSegmenter && tfModels.indexOf(segmenter) < 0) tfModels.push(segmenter);
+      var names = [];   // (2026-12-14) 로그에 무엇을 내렸는지 — TF.js가 빠져 GPU MB는 못 잼
+      if (mpImageSegmenter) names.push('hair');
+      if (typeof bodySegmenter !== 'undefined' && bodySegmenter) names.push(bodySegmenter.kind === 'mp-selfie' ? 'selfie' : 'body');
       tryCall(mpImageSegmenter, 'close');
       tfModels.forEach(function (mdl) { tryCall(mdl, 'dispose'); });
       mpImageSegmenter = null; segmenter = null; segmenterReady = false; segmenterError = false;
@@ -423,16 +426,17 @@ var GPU_DIET = (function () {
       // 얼굴 랜드마크 — Ready 값은 그대로 둠(조정 화면 섹션 경계 보정이 이 값에 걸려 있음)
       faceReleased = false;
       if (typeof faceLandmarker !== 'undefined' && faceLandmarker && faceLandmarkerReady) {
-        tryCall(faceLandmarker, 'close'); faceLandmarker = null; faceReleased = true;
+        tryCall(faceLandmarker, 'close'); faceLandmarker = null; faceReleased = true; names.push('face');
       }
       // 포즈(후면 촬영용) — 필요할 때 원래 코드가 다시 올림
       if (typeof posePoseLandmarker !== 'undefined' && posePoseLandmarker && poseLandmarkerState === 'ready') {
-        tryCall(posePoseLandmarker, 'close'); posePoseLandmarker = null; poseLandmarkerState = 'idle';
+        tryCall(posePoseLandmarker, 'close'); posePoseLandmarker = null; poseLandmarkerState = 'idle'; names.push('pose');
       }
       released = true; S.released++;
       S.tfAfter = tfGpuMB();
-      console.log(TAG + ' 분석용 모델 내려놓음 (' + why + ') — TF.js GPU ' +
-        (S.tfBefore == null ? '?' : S.tfBefore.toFixed(1)) + ' → ' + (S.tfAfter == null ? '?' : S.tfAfter.toFixed(1)) + 'MB');
+      S.lastReleased = names.slice();
+      console.log(TAG + ' 분석용 모델 내려놓음 (' + why + ') — ' + (names.length ? names.join('·') : '없음')
+        + (S.tfBefore != null ? ' · TF.js GPU ' + S.tfBefore.toFixed(1) + ' → ' + (S.tfAfter == null ? '?' : S.tfAfter.toFixed(1)) + 'MB' : ''));
     } catch (e) { S.lastErr = String(e && e.message || e); console.warn(TAG + ' 모델 내려놓기 실패', e); }
   }
 

@@ -134,11 +134,9 @@ const _segmenterInitPromise = initSegmenter();
 // 폴백 시에만) 둘 중 하나만 들어있어서, 대부분의 경우(=MediaPipe 성공 시)엔
 // "사람 전체 실루엣" 마스크 자체가 아예 안 만들어짐. 그래서 `segmenter`와는
 // 별개로 `bodySegmenter`를 만들어 항상(성공/실패 경로와 무관하게) 사람
-// 전체 실루엣을 얻는다 — 라이브러리(tf.js, body-segmentation)는 이미
-// <head>에서 조건 없이 항상 로드되고 있으므로(위 STEP1 주석 참고) 새 외부
-// 의존성 추가는 아님, 모델 인스턴스만 하나 더 만드는 것.
-// 예외: 헤어 폴백 경로가 이미 같은 모델(MediaPipeSelfieSegmentation)을
-// `segmenter`로 로드해뒀다면 중복 로드하지 않고 그대로 재사용한다.
+// 전체 실루엣을 얻는다. (2026-12-14) 예전엔 TF.js body-segmentation 이었고 지금은 위
+// createMpPersonSegmenter(MediaPipe selfie_segmenter) — 헤어 폴백 경로가 이미 같은 모델을
+// `segmenter`로 올려뒀다면 중복 로드하지 않고 그대로 재사용한다.
 let bodySegmenter = null;
 async function initBodySegmenter(){
   await _segmenterInitPromise; // state.segmenterType이 확정될 때까지 대기
