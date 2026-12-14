@@ -22,7 +22,7 @@
 var MASK_CACHE = (function () {
   'use strict';
   var W = window, TAG = '[분석 보관]';
-  var VER = 'mc1';
+  var VER = 'mc2';   // (2026-12-14) mc1 → mc2: 사람 윤곽(personMask)을 TF.js → MediaPipe selfie로 바꿈 — 예전 보관본은 TF 윤곽이라 버림
   var DB = 'gyeol-mask-cache', STORE = 'views';
   var M = Object.assign({ on: true, extras: true }, W.MASK_CACHE || {});
   var S = M.stats = { hits: 0, misses: 0, saved: 0, fast: 0, lastMs: 0, xHits: 0, xMisses: 0 };
