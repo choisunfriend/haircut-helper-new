@@ -407,6 +407,15 @@ test('⑬ 이 앱은 밖을 부르지 않는다 — js/ 어디에도 네트워�
       if(!/catalogUrl'\s*:\s*'https:\/\/tryon-marketplace\.choisunfriend\.workers\.dev\//.test(src)) hits.push(f + ' → 쇼핑몰 주소가 바뀜(검사 확인 필요)');
       continue;
     }
+    /* (2026-12-14) 에이전트 링크(61-agent-link: 미용실 스타일 <b>받기</b>)와 결과 넘기기(63-agent-result: 그린 결과만
+       쇼핑몰 /api/agent/tryon/ 로 POST — 서버는 저장 없이 에이전트에게 넘김). 사용자 확인: 의도된 기능. 그 경로 밖은 막는다. */
+    if(f === '61-agent-link.js' || f === '63-agent-result.js'){
+      if(/XMLHttpRequest|navigator\.sendBeacon/.test(src)) hits.push(f + ' → XHR/sendBeacon');
+      const calls = src.match(/\bfetch\s*\([^;]*/g) || [];
+      const allowed = f === '61-agent-link.js' ? /^fetch\(origin \+ '\/api\/salons\/styles\/'/ : /^fetch\(origin \+ '\/api\/agent\/tryon\/'/;
+      if(calls.length !== 1 || !allowed.test(calls[0])) hits.push(f + ' → 허용된 호출 밖: ' + calls.map(c => c.slice(0, 60)).join(' | '));
+      continue;
+    }
     for(const re of [/\bfetch\s*\(/, /XMLHttpRequest/, /navigator\.sendBeacon/]){
       if(re.test(src)) hits.push(f + ' → ' + re.source);
     }
