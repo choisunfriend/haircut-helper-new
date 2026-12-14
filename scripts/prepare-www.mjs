@@ -43,11 +43,17 @@ const LIBS = [
   ['three/build/three.min.js', 'three/three.min.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'],
   ['three/examples/js/loaders/MTLLoader.js', 'three/MTLLoader.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js'],
   ['three/examples/js/loaders/OBJLoader.js', 'three/OBJLoader.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js'],
+  // (2026-12-14 diet) glb+Draco 로더 — 21-body-base _loadGLBGroup
+  ['three/examples/js/loaders/GLTFLoader.js', 'three/GLTFLoader.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js'],
+  ['three/examples/js/loaders/DRACOLoader.js', 'three/DRACOLoader.js', 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js'],
   ['@mediapipe/tasks-vision/vision_bundle.mjs', 'mediapipe/vision_bundle.mjs', null],
 ];
 const REWRITE = [];   // [원래 문자열, 새 문자열]
 for (const [from, to, url] of LIBS) { cp(from, to); if (url) REWRITE.push([url, 'vendor/' + to]); }
 for (const f of fs.readdirSync(path.join(NM, '@mediapipe/tasks-vision/wasm'))) cp('@mediapipe/tasks-vision/wasm/' + f, 'mediapipe/wasm/' + f);
+// Draco 디코더(wasm 판만 — draco_encoder·draco_decoder.js(asm) 는 안 씀)
+for (const f of ['draco_decoder.wasm', 'draco_wasm_wrapper.js']) cp('three/examples/js/libs/draco/' + f, 'three/draco/' + f);
+REWRITE.unshift(['https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/', 'vendor/three/draco/']);
 // tasks-vision: import('…tasks-vision@0.10.9') 와 wasm 경로(…@0.10.9/wasm). wasm 경로를 먼저 바꿈(더 긴 문자열)
 REWRITE.unshift(['https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm', 'vendor/mediapipe/wasm']);
 REWRITE.push(["import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9')", "import('./vendor/mediapipe/vision_bundle.mjs')"]);

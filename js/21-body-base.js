@@ -277,8 +277,8 @@ function shopPiece(it, gender, loose) {
 
 function figLabel(g) { const f = BODY_FIGURES[g]; return f ? L(f.label, f.labelEn || f.label) : g; }
 const BODY_FIGURES = {
-  'male':   { 'label': '남자', 'labelEn': 'Man',   'objUrl': './assets/body_male.obj',   'neckCutFrac': 0.9474 },
-  'female': { 'label': '여자', 'labelEn': 'Woman', 'objUrl': './assets/body_female.obj', 'neckCutFrac': 0.9427 }
+  'male':   { 'label': '남자', 'labelEn': 'Man',   'objUrl': './assets/body_male.glb',   'neckCutFrac': 0.9474 },
+  'female': { 'label': '여자', 'labelEn': 'Woman', 'objUrl': './assets/body_female.glb', 'neckCutFrac': 0.9427 }
 };
 
 /* ------------------------------------------------------------------ 옷장 */
@@ -288,26 +288,26 @@ const BODY_FIGURES = {
 const BODY_WARDROBE = {
   'male': {
     'outer': [
-      { 'id': 'm-suit',   'name': '슈트', 'nameEn': 'Suit', 'formal': 0.95, 'url': './assets/fitted/male/suit3.fitted.obj' },
-      { 'id': 'm-jacket', 'name': '재킷', 'nameEn': 'Jacket', 'formal': 0.45, 'url': './assets/fitted/male/suit_dinner_jacket.fitted.obj' }
+      { 'id': 'm-suit',   'name': '슈트', 'nameEn': 'Suit', 'formal': 0.95, 'url': './assets/fitted/male/suit3.fitted.glb' },
+      { 'id': 'm-jacket', 'name': '재킷', 'nameEn': 'Jacket', 'formal': 0.45, 'url': './assets/fitted/male/suit_dinner_jacket.fitted.glb' }
     ],
     'inner': [
       /* (2026-11-23) 튜닉(원본 헤더 AGPL3)·청바지(CC-BY) 대신 MakeHuman 시스템 의상(CC0) 한 벌.
          상·하의가 한 메쉬(셔츠+청바지) — 여자 f-casual과 같은 방식(tools/mhproxy.py 프록시 피팅). */
-      { 'id': 'm-casual', 'name': '캐주얼', 'nameEn': 'Casual', 'slot': 'full', 'url': './assets/fitted/male/male_casualsuit01.fitted.obj' }
+      { 'id': 'm-casual', 'name': '캐주얼', 'nameEn': 'Casual', 'slot': 'full', 'url': './assets/fitted/male/male_casualsuit01.fitted.glb' }
     ]
   },
   'female': {
     'outer': [
-      { 'id': 'f-suit',  'name': '슈트', 'nameEn': 'Suit', 'formal': 0.95, 'url': './assets/fitted/female/fem_suit2.fitted.obj' },
+      { 'id': 'f-suit',  'name': '슈트', 'nameEn': 'Suit', 'formal': 0.95, 'url': './assets/fitted/female/fem_suit2.fitted.glb' },
       { 'id': 'f-dress', 'name': '원피스 슈트', 'nameEn': 'Dress suit', 'formal': 0.55, 'coversAll': true,
-        'url': './assets/fitted/female/female_elegantsuit01.fitted.obj' }
+        'url': './assets/fitted/female/female_elegantsuit01.fitted.glb' }
     ],
     /* 여자 안쪽 한 벌은 상·하의가 한 메쉬다(MakeHuman female_casualsuit01).
        예전에는 남성용 튜닉 + 청바지를 빌려 썼는데, 가슴이 옷을 뚫고 나와 여유를 계속
        올리다 보니 어깨가 부풀었다. 이 옷은 처음부터 여자 체형에 물려 있어 그 문제가 없다. */
     'inner': [
-      { 'id': 'f-casual', 'name': '캐주얼', 'nameEn': 'Casual', 'slot': 'full', 'url': './assets/fitted/female/female_casualsuit01.fitted.obj' }
+      { 'id': 'f-casual', 'name': '캐주얼', 'nameEn': 'Casual', 'slot': 'full', 'url': './assets/fitted/female/female_casualsuit01.fitted.glb' }
     ]
   }
 };
@@ -398,7 +398,51 @@ let _bodyRig = null, _bodyWornLabel = '', _bodyWornShop = null, _lastBuild = nul
    재질(Kd 색, map_Kd 텍스처)까지 읽어서 붙인다 — 옷이 원래 색으로 나오는 길.
    MTL 경로는 OBJ 파일과 같은 폴더 기준. MTL을 못 읽어도 실패하지 않고 재질 없이 간다.
    몸(body_*.obj)은 피부색을 따로 칠하므로 withMtl 없이 부른다. */
+/* ── glb(+Draco) 읽기 (2026-12-14 diet) ─────────────────────────────────────
+   내장 몸·옷을 OBJ(텍스트 3.6MB) → glb+Draco(0.9MB, 텍스처 포함)로 바꿨다(tools/obj2glb.mjs).
+   읽은 뒤 <b>OBJLoader가 주던 모양 그대로</b> 넘긴다 — 아래 코드가 그 모양에 기대기 때문:
+     · 삼각형 목록(non-indexed): smoothInflateGeometry·fillSmallHoles·orientGarmentWinding이 t+=3으로 돈다
+     · 법선: OBJ에 없던 것은 glb에도 없음(변환기가 뺌) → 여기서도 "없으면 만든다"가 그대로 돈다
+     · 재질: glTF 재질(색·map)을 srcMaterial로 — withMtl일 때만 hasMtl=true(OBJ 경로와 같은 규칙)
+   주소가 .glb가 아니면(쇼핑몰 옷 등) 예전 OBJ 경로. Draco 디코더 경로 GLB_LOAD.decoder
+   되돌리기: GLB_LOAD.on=false → .glb 주소를 .obj로 바꿔 예전처럼 읽음 */
+var GLB_LOAD = { on: true, decoder: 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/', last: null };
+let _dracoLoader = null;
+function _loadGLBGroup(url, withMtl) {
+  return new Promise((resolve, reject) => {
+    if (typeof THREE.GLTFLoader !== 'function') { reject(new Error('GLTFLoader가 없습니다')); return; }
+    const t0 = performance.now();
+    const loader = new THREE.GLTFLoader();
+    if (typeof THREE.DRACOLoader === 'function') {
+      if (!_dracoLoader) { _dracoLoader = new THREE.DRACOLoader(); _dracoLoader.setDecoderPath(GLB_LOAD.decoder); }
+      loader.setDRACOLoader(_dracoLoader);
+    }
+    loader.load(encodeURI(url), gltf => {
+      const group = new THREE.Group();
+      let tris = 0;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse(o => {
+        if (!o.isMesh || !o.geometry) return;
+        let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        g.applyMatrix4(o.matrixWorld);
+        for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+        const m = new THREE.Mesh(g, o.material);
+        m.name = o.name;
+        group.add(m);
+        tris += g.attributes.position.count / 3;
+      });
+      group.userData.hasMtl = !!withMtl;
+      GLB_LOAD.last = { url, tris, ms: Math.round(performance.now() - t0) };
+      resolve(group);
+    }, undefined, reject);
+  });
+}
+
 function _loadOBJGroup(objUrl, withMtl) {
+  if (/\.glb(\?|$)/i.test(objUrl)) {
+    if (GLB_LOAD.on) return _loadGLBGroup(objUrl, withMtl);
+    objUrl = objUrl.replace(/\.glb(\?|$)/i, '.obj$1');
+  }
   return new Promise((resolve, reject) => {
     if (typeof THREE === 'undefined' || typeof THREE.OBJLoader !== 'function') {
       reject(new Error('OBJLoader가 없습니다')); return;
