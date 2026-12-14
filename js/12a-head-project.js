@@ -398,48 +398,55 @@ function conformScalpToFace(headGroup, faceMesh){
    있으므로 구멍이 아니라 <b>살</b>이 보인다. 눈·눈썹·입은 세그 단계에서 이미 가드로
    빠져 있어 안 뚫린다.
    되돌리기: FACE_HAIR_CUT.on = false */
-const FACE_HAIR_CUT = { on: true, blurPx: 1.5, fill: 'all', fillRes: 160, skinTol: 45, sampleT: 1.0 };
+const FACE_HAIR_CUT = { on: true, blurPx: 1.5, fill: 'all', fillRes: 160, dilatePx: 3, chromaTol: 0.035, lumLo: 0.55, lumHi: 1.35, sampleT: 1.0, detail: 0.7 };
 
-/* ── 머리카락에 가렸던 얼굴을 <b>머리가 없을 때처럼</b> 살로 메운다 (2026-12-14 · 2차) ──────
-   사용자: "앞머리가 덮여있었던 경우는 안면부가 작아져. 그래서 다른 머리로 바꾸게 되면 이마가
-   푹 꺼진 두상타원형태가 나타나서 좀 흉하거덩." → (1차: 눈 위만 단색으로 메움) →
-   "이 얼굴은 머리가 곱슬펌이라서 이마와 뺨까지도 가려졌었어. 뺨쪽을 보면 얼굴 옆쪽으로 파고
-   들었어.. 뒤에서 보면 휑하게 뚫려보여. 머리가 없을 때 수준으로 다 덮어주는 게 맞을 거 같아."
-   원인: 위 FACE_HAIR_CUT가 머리카락 픽셀을 <b>투명</b>하게 뚫는다. 얼굴 메쉬 삼각형은 그대로인데
-     텍스처가 뚫려, 이마는 뒤의 두상 타원이, 뺨 옆은 얼굴과 두상 사이 빈 틈이 드러났다.
-     1차의 단색 띠는 이마 굴곡·음영이 없어 띠로 보였고, 눈썹 되살림 타원(×1.6·×2.2)이
-     눈썹 둘레의 <b>곱슬 머리카락까지</b> 다시 얹고 있었다.
-   고침:
-     ① 뚫린 자리를 얼굴 경계 타원(×keepT) <b>전체</b>에서 살로 메운다 — 눈 위·뺨·관자 모두.
-     ② 색은 단색이 아니라 <b>push-pull 메우기</b>: 보이는 살 픽셀(머리카락 아님 · 기준 살색에서
-        skinTol 안)을 fillRes 해상도로 줄여 피라미드를 만들고, 비어 있는 칸을 한 단계 거친 칸에서
-        끌어온다 → 주변 살의 밝기·음영이 이어져 번진다(이마 위로 갈수록 어두워지는 것도 사진 그대로).
-        기준 살색 = 미간 살(없으면 양 볼) 가운데값 — 배경·그림자·머리카락이 표본에 섞이지 않게.
-     ③ 눈썹은 되살리지 않는다 — 진짜 눈썹은 세그 단계 가드로 이미 안 뚫리고, 넓은 타원이
-        눈썹 둘레 머리카락을 다시 얹던 것만 없어진다. 눈·입 되살림은 그대로.
-   destination-over 로 그리므로 원래 보이던 살·눈썹·눈은 한 픽셀도 안 바뀐다(구멍만 채움).
-   ④ 표본은 얼굴 경계 타원(sampleT=1.0) 안 · 기준 살색에서 skinTol=45 안만 — 처음 70으로 두니 하네스에서
-        귀 옆 밝은 배경(색차 62)이 살로 잡혀 뺨 바깥이 회색으로 번졌다.
-   하네스(합성 얼굴 · 곱슬이 이마·양 뺨을 덮음): 가렸던 얼굴 27455px 중 남은 구멍 0 · 정답 살과 평균 색차 RGB합 ≈20
-   되돌리기: FACE_HAIR_CUT.fill = false(예전처럼 뚫기) · 'upper'(눈 위만) · 마지막 결과 faceHairCutFillSkin.last */
+/* ── 머리카락에 가렸던 얼굴을 <b>머리가 없을 때처럼</b> 그 사람 얼굴 살로 덮는다 (2026-12-14 · 3차) ──────
+   사용자: "앞머리가 덮여있었던 경우는 안면부가 작아져 … 이마가 푹 꺼진 두상타원형태가 나타나서 좀 흉하거덩."
+     → 1차(눈 위 단색 띠) → 2차(얼굴 전체 push-pull) →
+     "확실히 다 덮였네. 이마는 좀 더 올라가야 될거 같아 … 뺨처럼 끝처리가 두상타원과 잘 이어지게 되면 좋겠어..
+      그리고 얼굴색은 너무 살색이라서 평균색 말고 얼굴의 색을 받아오면 좀 더 자연스러울 거 같긴 한데."
+   원인과 고침:
+     ① 이마 높이 — 얼굴 메쉬 경계 타원 위끝이 눈썹 바로 위(browTopY×0.9)였다. → faceBoundEllipseNorm 에서
+        MediaPipe 이마 꼭대기 점(10번)이 경계 t=FACE_BOUND_FIT.foreheadT(1.15, 페이드 띠 안)에 오도록 위끝을 올린다.
+        그래서 이마 끝도 뺨처럼 fadeIn→fadeOut 으로 흐려지며 뒤의 두피면에 이어진다(같은 단일 출처라
+        두피면 붙이기·비켜서기도 같이 따라온다).
+     ② "살색" — 2차는 기준 살색에서 RGB 거리 45 안만 표본으로 써서, 그늘진 볼·관자처럼 <b>그 사람 얼굴의
+        어두운 쪽</b>이 다 빠지고 밝은 가운데 살만 번졌다. → 표본 판정을 <b>색도</b>(r/합·g/합, chromaTol) +
+        밝기 범위(lumLo~lumHi × 기준)로 — 같은 피부의 음영은 다 들어오고 배경·머리카락만 빠진다.
+     ③ 밋밋함 — push-pull 은 낮은 주파수(색·음영)만 잇는다. 그 사람 <b>볼 피부의 잔결</b>(볼 조각 − 그 흐림)을
+        떼어 거울 타일로 덧입힌다(detail 배). 볼이 가려졌으면 미간 조각, 둘 다 없으면 잔결 없이.
+     ④ 머리카락 <b>가장자리</b>의 반투명 어두운 줄(blurPx 로 흐린 경계 — 영상에서 눈꼬리 옆 검은 줄) —
+        2차는 완전히 투명한 픽셀만 채워 그 줄이 남았다. → 헤어 마스크를 dilatePx 만큼 넓혀 그 안을
+        <b>덮어 그린다</b>(source-over). 그 뒤에 눈·입을 원본으로 되살리므로 눈은 안 덮인다.
+   하네스(합성 얼굴 · 곱슬이 이마·양 뺨을 덮음 · 가장자리 그늘+잔점 · 마스크 경계 흐림 1.5px): 가렸던 얼굴+경계 36312px 중
+     남은 구멍 0 · 경계 어두운 줄 없음 · 색도 허용 0.05·0.07로 넓히면 귀 옆 밝은 배경이 섞여 오히려 나빠짐(0.035 유지).
+   되돌리기: FACE_HAIR_CUT.fill = false(예전처럼 뚫기) · 'upper'(눈 위만) · .detail=0(잔결 없이)
+             · 이마 높이만 예전: FACE_BOUND_FIT.foreheadT = null · 마지막 결과 faceHairCutFillSkin.last */
 function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
+  const C = FACE_HAIR_CUT;
   const F = lm && lm.features;
   const B = faceBoundEllipseNorm(lm);
   if(!F || !B) return null;
   const eyes = [F.leftEye, F.rightEye].filter(Boolean);
   if(!eyes.length) return null;
   const eyeTop = Math.min.apply(null, eyes.map(e=>e.minY));
+  const eyeBot = Math.max.apply(null, eyes.map(e=>e.maxY));
   const brows = [F.leftBrow, F.rightBrow].filter(Boolean);
   const browBot = brows.length ? Math.max.apply(null, brows.map(b=>b.maxY)) : eyeTop - 0.02;
 
-  const src = document.createElement('canvas'); src.width = dw; src.height = dh;
-  const sx = src.getContext('2d', { willReadFrequently: true });
+  // ── 원본 · 넓힌 헤어 마스크 ──
+  const mk = (w,h)=>{ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const src = mk(dw, dh), sx = src.getContext('2d', { willReadFrequently: true });
   sx.drawImage(img, 0, 0, dw, dh);
   const P = sx.getImageData(0, 0, dw, dh).data;
-  sx.clearRect(0, 0, dw, dh); sx.drawImage(hc, 0, 0, dw, dh);
-  const M = sx.getImageData(0, 0, dw, dh).data;
+  const mc = mk(dw, dh), mx = mc.getContext('2d', { willReadFrequently: true });
+  const r = Math.max(0, C.dilatePx|0);
+  mx.drawImage(hc, 0, 0, dw, dh);
+  for(let a=0; r>0 && a<8; a++){ const t = a*Math.PI/4; mx.drawImage(hc, Math.round(Math.cos(t)*r), Math.round(Math.sin(t)*r), dw, dh); }
+  const M = mx.getImageData(0, 0, dw, dh).data;
+  const isHair = q => M[q+3] > 24;
 
-  // ── 기준 살색(가운데값) ──
+  // ── 기준 살색(가운데값): 미간 → 양 볼 ──
   function sample(x0, y0, x1, y1){
     const R = [], G = [], Bc = [];
     const X0 = Math.max(0, Math.floor(x0*dw)), X1 = Math.min(dw-1, Math.ceil(x1*dw));
@@ -447,11 +454,11 @@ function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
     if(X1 <= X0 || Y1 <= Y0) return null;
     const step = Math.max(1, Math.round(Math.min(X1-X0, Y1-Y0) / 24));
     for(let y=Y0; y<=Y1; y+=step) for(let x=X0; x<=X1; x+=step){
-      const k = (y*dw + x)*4;
-      if(M[k+3] > 40) continue;
-      const s = P[k] + P[k+1] + P[k+2];
-      if(s < 150 || s > 740) continue;
-      R.push(P[k]); G.push(P[k+1]); Bc.push(P[k+2]);
+      const q = (y*dw + x)*4;
+      if(isHair(q)) continue;
+      const sm = P[q] + P[q+1] + P[q+2];
+      if(sm < 150 || sm > 740) continue;
+      R.push(P[q]); G.push(P[q+1]); Bc.push(P[q+2]);
     }
     const med = a => { a.sort((p,q)=>p-q); return a[a.length>>1]; };
     return R.length >= 12 ? { r: med(R), g: med(G), b: med(Bc), n: R.length } : null;
@@ -470,8 +477,16 @@ function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
     }
   }
   if(!ref){ console.log('[3D·얼굴·살 메움] 살 표본 없음 — 뚫린 그대로'); return null; }
+  const refS = ref.r + ref.g + ref.b, refR = ref.r/refS, refG = ref.g/refS;
+  // 같은 피부인가 — 색도는 가깝고 밝기는 그늘~반사 범위
+  const isSkin = q => {
+    const sm = P[q] + P[q+1] + P[q+2];
+    if(sm < refS*C.lumLo || sm > refS*C.lumHi || sm < 60) return false;
+    const dr = P[q]/sm - refR, dg = P[q+1]/sm - refG;
+    return dr*dr + dg*dg <= C.chromaTol*C.chromaTol;
+  };
 
-  // ── 메울 상자: 얼굴 경계 타원 × keepT (upper 면 눈썹~눈 사이까지) ──
+  // ── 덮을 상자: 얼굴 경계 타원 × keepT ──
   const k = (FACE_BOUND_FIT && FACE_BOUND_FIT.keepT) || 1.22;
   const X0 = Math.max(0, Math.floor((B.cx - B.rx*k)*dw)), X1 = Math.min(dw, Math.ceil((B.cx + B.rx*k)*dw));
   const Y0 = Math.max(0, Math.floor((B.cy - B.ry*k)*dh));
@@ -479,30 +494,27 @@ function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
   const bw = X1 - X0, bh = Y1 - Y0;
   if(bw < 4 || bh < 4) return null;
 
-  // ── push-pull: 0단계 = fillRes 해상도의 (색×무게, 무게) ──
-  const RES = Math.max(32, FACE_HAIR_CUT.fillRes || 160);
+  // ── push-pull(낮은 주파수: 그 얼굴의 색·음영) ──
+  const RES = Math.max(32, C.fillRes || 160);
   const sc = Math.min(1, RES / Math.max(bw, bh));
-  let W = Math.max(2, Math.round(bw*sc)), H = Math.max(2, Math.round(bh*sc));
-  const tol2 = Math.pow(FACE_HAIR_CUT.skinTol || 70, 2);
+  const W = Math.max(2, Math.round(bw*sc)), H = Math.max(2, Math.round(bh*sc));
   let lv = { W, H, c: new Float32Array(W*H*3), w: new Float32Array(W*H) };
   let known = 0;
+  const sT2 = Math.pow(C.sampleT || 1.0, 2);
   for(let j=0; j<H; j++) for(let i=0; i<W; i++){
     const xa = X0 + Math.floor(i*bw/W), xb = X0 + Math.max(Math.floor(i*bw/W)+1, Math.floor((i+1)*bw/W));
     const ya = Y0 + Math.floor(j*bh/H), yb = Y0 + Math.max(Math.floor(j*bh/H)+1, Math.floor((j+1)*bh/H));
-    let r=0, g=0, b=0, n=0, tot=0;
-    // 표본은 얼굴 경계 타원(sampleT) 안에서만 — 귀 옆 배경이 살색 비슷하면 바깥이 배경색으로 번진다
     const ux = ((xa+xb)/2/dw - B.cx)/B.rx, uy = ((ya+yb)/2/dh - B.cy)/B.ry;
-    if(ux*ux + uy*uy > Math.pow(FACE_HAIR_CUT.sampleT || 1.0, 2)) continue;
+    if(ux*ux + uy*uy > sT2) continue;                                  // 표본은 얼굴 타원 안에서만
+    let rr=0, gg=0, bb=0, n=0, tot=0;
     for(let y=ya; y<yb; y++) for(let x=xa; x<xb; x++){
       tot++;
       const q = (y*dw + x)*4;
-      if(M[q+3] > 40) continue;
-      const dr = P[q]-ref.r, dg = P[q+1]-ref.g, db = P[q+2]-ref.b;
-      if(dr*dr + dg*dg + db*db > tol2) continue;                       // 배경·그림자·옷
-      r += P[q]; g += P[q+1]; b += P[q+2]; n++;
+      if(isHair(q) || !isSkin(q)) continue;
+      rr += P[q]; gg += P[q+1]; bb += P[q+2]; n++;
     }
     const o = j*W + i;
-    if(n){ lv.c[o*3]=r/n; lv.c[o*3+1]=g/n; lv.c[o*3+2]=b/n; lv.w[o] = n/tot; known++; }
+    if(n){ lv.c[o*3]=rr/n; lv.c[o*3+1]=gg/n; lv.c[o*3+2]=bb/n; lv.w[o] = n/tot; known++; }
   }
   if(!known){ console.log('[3D·얼굴·살 메움] 상자 안에 살 픽셀 없음 — 뚫린 그대로'); return null; }
   const pyr = [lv];
@@ -517,12 +529,11 @@ function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
     for(let p=0; p<W2*H2; p++) if(nx.w[p] > 0){ nx.c[p*3]/=nx.w[p]; nx.c[p*3+1]/=nx.w[p]; nx.c[p*3+2]/=nx.w[p]; nx.w[p] = Math.min(1, nx.w[p]); }
     pyr.push(nx); lv = nx;
   }
-  for(let s=pyr.length-2; s>=0; s--){                                  // push
+  for(let s=pyr.length-2; s>=0; s--){                                  // push (쌍선형 — 네모 자국 없이)
     const f = pyr[s], cs = pyr[s+1];
     for(let j=0; j<f.H; j++) for(let i=0; i<f.W; i++){
       const o = j*f.W + i, w = Math.min(1, f.w[o]);
       if(w >= 1) continue;
-      // 한 단계 거친 칸을 <b>쌍선형</b>으로 — 가장 가까운 칸만 쓰면 네모 자국이 남는다
       const u = Math.max(0, Math.min(cs.W-1, (i+0.5)/2 - 0.5)), v = Math.max(0, Math.min(cs.H-1, (j+0.5)/2 - 0.5));
       const i0 = Math.floor(u), j0 = Math.floor(v), i1 = Math.min(cs.W-1, i0+1), j1 = Math.min(cs.H-1, j0+1), fu = u-i0, fv = v-j0;
       const a = (j0*cs.W+i0)*3, b = (j0*cs.W+i1)*3, c = (j1*cs.W+i0)*3, d = (j1*cs.W+i1)*3;
@@ -533,22 +544,68 @@ function faceHairCutFillSkin(ctx, img, hc, lm, dw, dh, mode){
       f.w[o] = 1;
     }
   }
-  const out = document.createElement('canvas'); out.width = W; out.height = H;
-  const ox = out.getContext('2d');
-  const id = ox.createImageData(W, H);
-  for(let o=0; o<W*H; o++){ id.data[o*4]=pyr[0].c[o*3]; id.data[o*4+1]=pyr[0].c[o*3+1]; id.data[o*4+2]=pyr[0].c[o*3+2]; id.data[o*4+3]=255; }
-  ox.putImageData(id, 0, 0);
+  const low = mk(W, H), lx = low.getContext('2d');
+  const lid = lx.createImageData(W, H);
+  for(let o=0; o<W*H; o++){ lid.data[o*4]=pyr[0].c[o*3]; lid.data[o*4+1]=pyr[0].c[o*3+1]; lid.data[o*4+2]=pyr[0].c[o*3+2]; lid.data[o*4+3]=255; }
+  lx.putImageData(lid, 0, 0);
+  const fill = mk(bw, bh), fx = fill.getContext('2d', { willReadFrequently: true });
+  fx.imageSmoothingEnabled = true;
+  fx.drawImage(low, 0, 0, bw, bh);
+  const FD = fx.getImageData(0, 0, bw, bh);
 
+  // ── 잔결(높은 주파수): 그 사람 볼(없으면 미간) 피부 조각 − 그 흐림, 거울 타일 ──
+  let detailFrom = '없음';
+  if(C.detail > 0){
+    const cands = [];
+    if(F.mouth) for(const e of eyes) cands.push(['볼', e.minX, eyeBot + 0.02, e.maxX, F.mouth.minY - 0.01]);
+    if(F.leftBrow && F.rightBrow) cands.push(['미간', Math.min(F.leftBrow.maxX, F.rightBrow.maxX), browBot, Math.max(F.leftBrow.minX, F.rightBrow.minX), eyeTop]);
+    let best = null;
+    for(const [nm, a0, b0, a1, b1] of cands){
+      const px0 = Math.max(0, Math.floor(a0*dw)), px1 = Math.min(dw, Math.ceil(a1*dw));
+      const py0 = Math.max(0, Math.floor(b0*dh)), py1 = Math.min(dh, Math.ceil(b1*dh));
+      const pw = px1 - px0, ph = py1 - py0;
+      if(pw < 8 || ph < 8) continue;
+      let ok = 0;
+      for(let y=py0; y<py1; y++) for(let x=px0; x<px1; x++){ const q=(y*dw+x)*4; if(!isHair(q) && isSkin(q)) ok++; }
+      const frac = ok/(pw*ph);
+      if(frac > 0.85 && (!best || pw*ph*frac > best.area)) best = { nm, px0, py0, pw, ph, area: pw*ph*frac };
+    }
+    if(best){
+      const pt = mk(best.pw, best.ph), px = pt.getContext('2d', { willReadFrequently: true });
+      px.drawImage(src, best.px0, best.py0, best.pw, best.ph, 0, 0, best.pw, best.ph);
+      const PD = px.getImageData(0, 0, best.pw, best.ph).data;
+      const bl = mk(best.pw, best.ph), bx = bl.getContext('2d', { willReadFrequently: true });
+      const sw = Math.max(1, Math.round(best.pw/6)), sh = Math.max(1, Math.round(best.ph/6));
+      const sm = mk(sw, sh); sm.getContext('2d').drawImage(pt, 0, 0, sw, sh);
+      bx.imageSmoothingEnabled = true; bx.drawImage(sm, 0, 0, best.pw, best.ph);
+      const BD = bx.getImageData(0, 0, best.pw, best.ph).data;
+      const det = new Float32Array(best.pw*best.ph*3);
+      for(let o=0; o<best.pw*best.ph; o++) for(let ch=0; ch<3; ch++) det[o*3+ch] = PD[o*4+ch] - BD[o*4+ch];
+      const mir = (v, n) => { const m = v % (2*n); return m < n ? m : 2*n - 1 - m; };
+      for(let y=0; y<bh; y++) for(let x=0; x<bw; x++){
+        const o = (y*bw + x)*4, d = (mir(y, best.ph)*best.pw + mir(x, best.pw))*3;
+        for(let ch=0; ch<3; ch++) FD.data[o+ch] = Math.max(0, Math.min(255, FD.data[o+ch] + det[d+ch]*C.detail));
+      }
+      detailFrom = best.nm + ' ' + best.pw + '×' + best.ph + 'px';
+    }
+  }
+  // 넓힌 헤어 마스크 밖은 비운다 → 머리카락 자리(+가장자리 줄)만 덮인다
+  let covered = 0;
+  for(let y=0; y<bh; y++) for(let x=0; x<bw; x++){
+    const o = (y*bw + x)*4, q = ((Y0+y)*dw + (X0+x))*4;
+    if(isHair(q)){ FD.data[o+3] = 255; covered++; } else FD.data[o+3] = 0;
+  }
+  fx.putImageData(FD, 0, 0);
   ctx.save();
-  ctx.globalCompositeOperation = 'destination-over';                  // 투명한(뚫린) 자리만 채워짐
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(out, X0, Y0, bw, bh);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(fill, X0, Y0);
   ctx.restore();
-  const info = { mode, from, ref: [ref.r|0, ref.g|0, ref.b|0], known, cells: W*H, box: [X0, Y0, X1, Y1] };
+  const info = { mode, from, ref: [ref.r|0, ref.g|0, ref.b|0], known, cells: W*H, covered, detail: detailFrom, box: [X0, Y0, X1, Y1] };
   faceHairCutFillSkin.last = info;
-  console.log('[3D·얼굴·살 메움] 머리카락에 가렸던 얼굴(' + (mode === 'upper' ? '눈 위' : '얼굴 전체') + ')을 주변 살로 번져 메움 — 기준 '
-    + from + ' 살 rgb(' + info.ref.join(',') + ') · 살로 잡힌 칸 ' + known + '/' + (W*H)
-    + ' · 영역 x ' + X0 + '~' + X1 + ' y ' + Y0 + '~' + Y1 + 'px · 끄기 FACE_HAIR_CUT.fill=false · 눈 위만 =\'upper\'');
+  console.log('[3D·얼굴·살 메움] 머리카락에 가렸던 얼굴(' + (mode === 'upper' ? '눈 위' : '얼굴 전체') + ')을 이 얼굴 살로 덮음 — 기준 '
+    + from + ' rgb(' + info.ref.join(',') + ') · 살로 잡힌 칸 ' + known + '/' + (W*H) + '(그늘 포함 · 색도 기준)'
+    + ' · 덮은 픽셀 ' + covered + '(마스크 +' + r + 'px) · 잔결 ' + detailFrom
+    + ' · 영역 x ' + X0 + '~' + X1 + ' y ' + Y0 + '~' + Y1 + 'px · 끄기 FACE_HAIR_CUT.fill=false · 잔결 끄기 .detail=0');
   return info;
 }
 
@@ -2077,6 +2134,10 @@ const FACE_BOUND_FIT = {
   keepT:   1.22,  // 이 t까지 삼각형을 살린다(1.0=예전). 눈썹(t≈1.0)에 여유를 준다
   fadeIn:  1.06,  // 여기까지는 <b>완전 불투명</b> — 눈썹이 절대 흐려지지 않게 1.0보다 크게
   fadeOut: 1.22,  // 여기서 알파 0 — keepT와 같게 두면 살린 삼각형이 정확히 다 사라진다
+  /* (2026-12-14) 이마를 올린다 — MediaPipe 이마 꼭대기(10번)가 이 t에 오도록 위끝을 올림(fadeIn~fadeOut 안이면
+     이마 끝도 뺨처럼 흐려지며 두피면에 이어짐). 사용자: "이마는 좀 더 올라가야 될거 같아 … 뺨처럼 끝처리가
+     두상타원과 잘 이어지게". 올리기만 하고 내리지는 않음. null = 예전(눈썹 위 ×0.90) */
+  foreheadT: 1.15,
 };
 function faceBoundEllipseNorm(lm){
   if(!lm) return null;
@@ -2085,8 +2146,17 @@ function faceBoundEllipseNorm(lm){
                + (lm.features && lm.features.rightEye
                    ? (lm.features.rightEye.minX + lm.features.rightEye.maxX)/2 : 0.5)) / 2;
   const cx = lm.features ? eyeCX : 0.5;
-  const topY = (lm.browTopY != null ? lm.browTopY : 0.28) * 0.90;
+  let topY = (lm.browTopY != null ? lm.browTopY : 0.28) * 0.90;
   const botY = (lm.chinY    != null ? lm.chinY    : 0.60) * 1.10;
+  /* 이마 올리기(FACE_BOUND_FIT.foreheadT) — 점 10이 t=T가 되는 위끝: cy−y10 = T·1.08·h, h=(bot−top)/2
+     → h = (bot−y10)/(1+1.08T) · top = bot − 2h. 위로만(작은 y로만) 옮긴다. */
+  const T = FACE_BOUND_FIT && FACE_BOUND_FIT.foreheadT;
+  const p10 = lm.rawLandmarks && lm.rawLandmarks.length >= 468 && lm.rawLandmarks[10];
+  if(T && p10 && isFinite(p10.y) && p10.y < topY){
+    const h = (botY - p10.y) / (1 + 1.08*T);
+    const top2 = botY - 2*h;
+    if(isFinite(top2) && top2 < topY && top2 > 0) topY = top2;
+  }
   return {
     cx,
     cy: (topY + botY) / 2,
@@ -3787,6 +3857,10 @@ async function buildRealFaceMeshBase(faceMetrics){
         if(FACE_HAIR_CUT.blurPx > 0) cx2.filter = 'blur(' + FACE_HAIR_CUT.blurPx + 'px)';
         cx2.drawImage(hc, 0, 0, dw, dh);
         cx2.restore();
+        /* (2026-12-14) 머리카락 자리를 <b>이 얼굴 살로 덮는다</b> — 위 FACE_HAIR_CUT.fill 배너.
+           눈·입 되살림보다 <b>먼저</b> — 넓힌 마스크가 눈꼬리에 닿아도 아래에서 원본 눈이 다시 얹힌다. */
+        if(FACE_HAIR_CUT.fill) try{ faceHairCutFillSkin(cx2, img, hc, lm, dw, dh, FACE_HAIR_CUT.fill); }
+        catch(e){ console.warn('[3D·얼굴·살 메움] 실패(뚫린 그대로):', e && e.message); }
         /* (2차) 눈·눈썹·입은 오리지 않는다 — 세그 가드가 빠뜨린 한 픽셀이라도 거기 뚫리면
            얼굴 한가운데 살이 비친다. 원본을 그 타원에만 다시 얹는다. */
         const F = lm && lm.features;
@@ -3803,9 +3877,6 @@ async function buildRealFaceMeshBase(faceMetrics){
           cx2.drawImage(img, 0, 0, dw, dh);
           cx2.restore();
         }
-        /* (2026-12-14) 뚫린 자리를 <b>얼굴 살로 메운다</b> — 위 FACE_HAIR_CUT.fill 배너 */
-        if(FACE_HAIR_CUT.fill) try{ faceHairCutFillSkin(cx2, img, hc, lm, dw, dh, FACE_HAIR_CUT.fill); }
-        catch(e){ console.warn('[3D·얼굴·이마 메움] 실패(뚫린 그대로):', e && e.message); }
         _hairCut = true;
       }
     }catch(e){ console.warn('[3D·얼굴] 머리카락 오려내기 실패(원본 텍스처 그대로):', e && e.message); }
