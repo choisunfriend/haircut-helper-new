@@ -31,14 +31,20 @@ var AGENT_RESULT = (function () {
     bg: '#bdb6af',      // 3D 무대 밝은 색(19-stage-backdrop 의 기본) — 영상엔 투명이 없어서 바탕을 깔아 둠
     vbps: 2500000,      // 영상 비트레이트
     // (2026-12-14) 보낼 곳마다 모양 — 안경(Meta Ray-Ban Display 600×600 HUD)은 검정 = 투명이라
-    //   검정 바탕 + 정사각형에 몸 전체를 맞춰 넣고, 모델 윤곽을 따라 회색 띠(좁은 무대)를 깔아
-    //   검은 머리·옷이 그 위에 보이게 함. band = 띠 두께(화면 폭 대비), stageGray = 띠 밝기(0~1)
+    //   투과형 안경은 검정을 못 그림(빛을 안 쏘면 뒤 풍경이 비침). 보이는 건 픽셀이 내는 빛뿐.
+    //   ① 바탕 검정(= 비침) ② 모델 윤곽을 따라 회색 띠(좁은 무대) — 머리 모양을 잡아 줌
+    //   ③ 모델 픽셀 중 어두운 곳만 밝기를 들어 올림: Y' = Y + shadow·(1-Y)^4, 색은 같은 비율로 곱해 색상·채도 유지.
+    //      검은 머리는 빛을 내며(갈색은 갈색으로) 결의 명암 차가 커지고, 빨강·피부처럼 밝은 색은 거의 그대로.
+    //      band = 띠 두께(폭 대비) · stageGray = 띠 밝기 · shadow = 들어 올림 세기(0~0.4)
     profiles: {
-      glasses: { size: 600, square: true, bg: '#000', band: 0.03, stageGray: 0.45, vbps: 1200000 },
+      glasses: { size: 600, square: true, bg: '#000', band: 0.03, stageGray: 0.45, shadow: 0, vbps: 1200000 },
       tv:      { maxH: 1080, vbps: 3000000 },
       chat:    { maxH: 960 }
     },
-    last: null
+    last: null,
+    // 확인 창 — 링크에 &agentdebug=1 이 있으면(또는 AGENT_RESULT.debug=true) 만든 영상·그림을 화면에 띄우고 형식·크기·시간·보낸 결과를 글로 보여 줌.
+    //   아이폰처럼 콘솔을 못 보는 기기에서 확인용. 손님 링크엔 없음.
+    debug: /[?&]agentdebug=1(&|$)/.test(location.search)
   }, W.AGENT_RESULT || {});
 
   function en() { try { return typeof uiLang !== 'undefined' && uiLang === 'en'; } catch (e) { return false; } }
@@ -101,7 +107,13 @@ var AGENT_RESULT = (function () {
     var cx = cv.getContext('2d');
     var bg = P.bg || stageColor();
     var canFilter = 'filter' in cx;
-    var band = null;
+    var band = null, tone = null;
+    if (P.shadow) {                                  // 모델만 따로 그려 밝기 곡선을 먹인 뒤 얹음(바탕·띠는 그대로)
+      var tcv = document.createElement('canvas'); tcv.width = w; tcv.height = h;
+      var gain = new Float32Array(256);              // 밝기(0~255) → 곱할 배수
+      for (var v = 0; v < 256; v++) { var y = Math.max(v, 1) / 255, y2 = Math.min(1, y + P.shadow * Math.pow(1 - y, 4)); gain[v] = y2 / y; }
+      tone = { cv: tcv, cx: tcv.getContext('2d', { willReadFrequently: true }), gain: gain };
+    }
     if (P.band && canFilter) {
       var bcv = document.createElement('canvas'); bcv.width = w; bcv.height = h;
       var r = Math.max(3, Math.round(w * P.band)), off = [];
@@ -120,7 +132,17 @@ var AGENT_RESULT = (function () {
         band.cx.filter = 'none';
         for (var i = 0; i < band.off.length; i++) cx.drawImage(band.cv, band.off[i][0], band.off[i][1]);
       }
-      cx.drawImage(src, dx, dy, dw, dh);       // 같은 작업 안에서 옮겨야 함(preserveDrawingBuffer 없음)
+      if (tone) {
+        tone.cx.clearRect(0, 0, w, h); tone.cx.drawImage(src, dx, dy, dw, dh);
+        var id = tone.cx.getImageData(dx, dy, dw, dh), d = id.data, G = tone.gain;
+        for (var p = 0; p < d.length; p += 4) {
+          if (!d[p + 3]) continue;
+          var gk = G[(d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8];
+          d[p] = d[p] * gk; d[p + 1] = d[p + 1] * gk; d[p + 2] = d[p + 2] * gk;   // Uint8Clamped 라 255 넘으면 잘림
+        }
+        tone.cx.putImageData(id, dx, dy);
+        cx.drawImage(tone.cv, 0, 0);
+      } else cx.drawImage(src, dx, dy, dw, dh);       // 같은 작업 안에서 옮겨야 함(preserveDrawingBuffer 없음)
     }
     return { cv: cv, draw: draw, w: w, h: h, vbps: P.vbps };
   }
@@ -169,6 +191,51 @@ var AGENT_RESULT = (function () {
     return j;
   }
 
+  /* ── 확인 창 ─────────────────────────────────────────────────── */
+  function showDebug(out, card, clip) {
+    try {
+      var old = document.getElementById('agentResultDebug'); if (old && old.parentNode) old.parentNode.removeChild(old);
+      var box = document.createElement('div');
+      box.id = 'agentResultDebug';
+      box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483600;max-height:80vh;overflow:auto;padding:10px;border-radius:12px;'
+        + 'background:rgba(20,16,13,.96);color:#f3eadf;font:12px/1.5 -apple-system,system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4)';
+      var media = null, url = null;
+      if (clip && clip.blob && clip.blob.size) {
+        url = URL.createObjectURL(clip.blob);
+        media = document.createElement('video');
+        media.src = url; media.muted = true; media.loop = true; media.autoplay = true; media.playsInline = true;
+        media.setAttribute('playsinline', ''); media.setAttribute('muted', '');
+        try { media.play(); } catch (e) {}
+      } else if (card) {
+        url = URL.createObjectURL(card);
+        media = document.createElement('img'); media.src = url;
+      }
+      if (media) { media.style.cssText = 'display:block;width:min(240px,60vw);margin:0 auto 8px;border-radius:8px;background:#000'; box.appendChild(media); }
+      var t = document.createElement('div');
+      var lines = [
+        '[에이전트 결과 확인] 보낼 곳: ' + (out.dt || '-'),
+        '크기: ' + (out.size ? out.size.w + '×' + out.size.h : '-'),
+        '그림: ' + (out.cardKB || 0) + 'KB',
+        '영상: ' + (out.clipKB || 0) + 'KB · ' + (out.clipType || '-') + (out.clipSec ? ' · ' + out.clipSec + '초' : ''),
+        '걸린 시간: ' + (out.ms || '-') + 'ms',
+        '보냄: ' + (out.sent ? '예' : '아니오') + (out.error ? ' · ' + out.error : ''),
+        'MediaRecorder: ' + (W.MediaRecorder ? '있음' : '없음') + ' · mp4 지원: ' + (W.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('video/mp4') ? '예' : '아니오'),
+        '기기: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)
+      ];
+      t.textContent = lines.join('\n'); t.style.whiteSpace = 'pre-wrap';
+      box.appendChild(t);
+      var x = document.createElement('button');
+      x.type = 'button'; x.textContent = '닫기';
+      x.style.cssText = 'margin-top:8px;border:0;border-radius:8px;padding:6px 12px;background:#e9d8c3;color:#2a211a;font:600 12px system-ui';
+      x.onclick = function () { if (url) try { URL.revokeObjectURL(url); } catch (e) {} if (box.parentNode) box.parentNode.removeChild(box); };
+      box.appendChild(x);
+      document.body.appendChild(box);
+      if (media && media.tagName === 'VIDEO') media.addEventListener('loadedmetadata', function () {
+        if (isFinite(media.duration)) t.textContent = t.textContent.replace(/(영상: [^\n]*)/, '$1 · 재생 길이 ' + media.duration.toFixed(2) + '초');
+      });
+    } catch (e) { console.warn(TAG + ' 확인 창 실패', e); }
+  }
+
   /* ── 한 번에: 묻기 → 그리기 → 올리기 ───────────────────────────────── */
   R.capture = async function (job) {
     if (!R.on || !job || !/^tj_[a-f0-9]{32}$/.test(job.id || '') || !/^[a-f0-9]{32}$/.test(job.mt || '')) return null;
@@ -176,7 +243,8 @@ var AGENT_RESULT = (function () {
     if (!m) { console.warn(TAG + ' 3D 화면이 없어 건너뜀'); return null; }
     if (!(await askCustomer())) { R.last = { job: job.id, sent: false, why: '손님이 안 보냄' }; console.log(TAG + ' 손님이 보내지 않기를 골랐습니다'); return R.last; }
 
-    var t0 = performance.now(), rot0 = m.headGroup.rotation.y, out = { job: job.id, sent: false };
+    var t0 = performance.now(), rot0 = m.headGroup.rotation.y, out = { job: job.id, dt: job.dt, sent: false };
+    var card = null, clip = null;
     var autoRef = null;
     try {
       // 자동 회전 끔(18 의 autoRotate 는 클로저 안이라 직접 못 바꿈 → 회전값을 매 프레임 덮어써서 같은 효과) + 그리는 동안 드래그 막기
@@ -186,16 +254,16 @@ var AGENT_RESULT = (function () {
       await sleep(600);                                   // 옷 겹침·늘어뜨리기 같은 뒷정리가 끝나게
       var st = makeStage(m, profileFor(job.dt));
       st.draw(0);                                         // 정면
-      var card = await toJpeg(st.cv);
-      var clip = job.dt === 'chat' ? null : await recordTurn(st, 0);   // 대화창은 그림만
+      card = await toJpeg(st.cv);
+      clip = job.dt === 'chat' ? null : await recordTurn(st, 0);   // 대화창은 그림만
       out.size = { w: st.w, h: st.h };
       out.cardKB = card ? Math.round(card.size / 1024) : 0;
       out.clipKB = clip ? Math.round(clip.blob.size / 1024) : 0;
       out.clipType = clip ? clip.type : job.dt === 'chat' ? '없음(대화창은 그림만)' : '없음(이 기기는 영상 녹화를 지원하지 않음)';
+      out.ms = Math.round(performance.now() - t0);        // 그리기까지 걸린 시간(보내기 전)
       if (card) out.card = await upload(job, 'card.jpg', card, 'image/jpeg');
       if (clip && clip.blob.size) out.clip = await upload(job, clip.file, clip.blob, clip.type);
       out.sent = !!(out.card || out.clip);
-      out.ms = Math.round(performance.now() - t0);
       toast(out.sent ? L('AI에게 결과를 보냈어요', 'Sent the result to the AI') : L('결과를 보내지 못했어요', "Couldn't send the result"));
       console.log(TAG + ' → ' + job.dt + ' · 그림 ' + out.cardKB + 'KB · 영상 ' + out.clipKB + 'KB(' + out.clipType + ') · ' + st.w + '×' + st.h
         + ' · ' + out.ms + 'ms · 보냄 ' + (out.sent ? '예' : '아니오') + ' · 끄기 AGENT_RESULT.on=false');
@@ -208,6 +276,7 @@ var AGENT_RESULT = (function () {
       try { if (typeof GPU_DIET !== 'undefined' && GPU_DIET.markDirty) GPU_DIET.markDirty(); } catch (e) {}
     }
     R.last = out;
+    if (R.debug) showDebug(out, card, clip);
     return out;
   };
 
