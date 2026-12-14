@@ -1,7 +1,8 @@
 /* ==========================================================================
  * 61-agent-link.js (2026-12-05) — AI 에이전트가 준 링크로 들어오면 고른 옷·헤어를 바로 입혀 3D 화면으로
  *   링크 모양 (쇼핑몰 /api/agent/mcp 가 만듦):
- *     ?from=agent&tryon=<작업>&outfits=<상품id,…>&hair=<스타일id,…>   (입어 보기 — 한 번에)
+ *     ?from=agent&tryon=<작업>&mt=<결과 열쇠>&dt=<보낼 곳>&outfits=<상품id,…>&hair=<스타일id,…>   (입어 보기 — 한 번에)
+ *       (2026-12-14) 다 입히면 63-agent-result 가 손님에게 묻고 결과 그림·영상을 그 작업에 올림
  *     ?from=agent&product=<상품id>                                   (구매하기 — 그 옷 입혀 보기)
  *     ?from=agent&salon=<미용실id>&style=<스타일id>                    (예약하기 — 그 헤어 입혀 보기)
  *   · 옷: 21-body-base 의 applyShopPick(id) — 몸이 아직 없으면 고른 옷만 기억했다가 입힘
@@ -23,9 +24,13 @@
   function ids(v) { return String(v || '').split(',').map(function (s) { return s.trim(); }).filter(function (s) { return ID_RE.test(s); }).slice(0, 3); }
   var outfits = ids(p.get('outfits') || p.get('product'));
   var hair = ids(p.get('hair') || p.get('style'));
+  // (2026-12-14) 작업 번호·결과 올리기 열쇠 — 다 입히면 63-agent-result 가 결과 그림·영상을 이 작업에 올림
+  // dt = 결과를 보낼 곳(에이전트가 정함: glasses·tv = 그림+영상, chat = 그림만). 보낼 주소는 링크에 없음 — 서버가 앎
+  var job = { id: String(p.get('tryon') || ''), mt: String(p.get('mt') || ''), dt: String(p.get('dt') || '') };
+  if (!/^tj_[a-f0-9]{32}$/.test(job.id) || !/^[a-f0-9]{32}$/.test(job.mt) || !/^(glasses|tv|chat)$/.test(job.dt)) job = null;
 
   try {
-    ['from', 'tryon', 'outfits', 'hair', 'product', 'salon', 'style'].forEach(function (k) { p.delete(k); });
+    ['from', 'tryon', 'mt', 'dt', 'outfits', 'hair', 'product', 'salon', 'style'].forEach(function (k) { p.delete(k); });
     var q = p.toString();
     history.replaceState(history.state, '', location.pathname + (q ? '?' + q : '') + location.hash);
   } catch (e) {}
@@ -238,5 +243,12 @@
     if (hairName && regs.length > 1) setTimeout(function () {
       toast(L('추천 헤어 ' + (regs.length - 1) + '개를 스타일 목록에 더 넣어 뒀어요', 'Added ' + (regs.length - 1) + ' more recommended hairstyle(s) to the style list'));
     }, 2500);
+
+    // (2026-12-14) 결과 그림·영상을 에이전트 작업에 올림 — 3D 화면에서 무언가 입혔을 때만(묻고 나서)
+    if (job && parts.length && typeof currentScreen !== 'undefined' && currentScreen === 'model3d'
+        && W.AGENT_RESULT && typeof W.AGENT_RESULT.capture === 'function') {
+      await sleep(1200);
+      try { await W.AGENT_RESULT.capture(job); } catch (e) { console.warn('[에이전트 링크] 결과 올리기 실패', e); }
+    }
   });
 })();
