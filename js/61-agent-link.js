@@ -1,1 +1,776 @@
-function al00_0x15e6(){var _0xe9e7d7=['have','saved','capture','3378610vfeUoG','[에이전트\x20링크]\x20중립\x203D\x20미리\x20만들기\x20끝\x20','styleName','[에이전트\x20링크]\x20조정\x20화면\x20이동\x20실패','test','number','no\x20shop\x20origin','못\x20입힘\x20','Salon\x20style','base','early','toString','pathname','trim','\x20more\x20recommended\x20hairstyle(s)\x20to\x20the\x20style\x20list','specAppliedId','position:fixed;left:12px;right:12px;top:12px;z-index:9998;padding:12px\x2014px;border-radius:12px;background:rgba(34,28,22,.94);color:#f3eadf;font:600\x2013px/1.45\x20system-ui,sans-serif;box-shadow:0\x208px\x2024px\x20rgba(0,0,0,.3);','json','log','shots','parentNode','all','\x20로\x20바꿈','272tGzqli','find','none','추천받은\x20스타일이\x20준비됐어요\x20—\x20얼굴\x20사진을\x20찍고\x20[다음]을\x20누르면\x20입혀\x20드려요','color','close','pageUrl','assetBase','18aunqTB','[에이전트\x20링크]\x203D\x20몸이\x20준비되지\x20않아\x20옷을\x20입히지\x20못했습니다','tryOn','salon','join','createObjectStore','추천\x20헤어\x20','10408354hKIpdT','406136IqMecA','[에이전트\x20링크]\x20앱\x20준비가\x20늦어\x20입혀\x20보기를\x20건너뜁니다','/api/salons/styles/','adjust','mesh','[에이전트\x20링크]\x20옷\x20입히기\x20실패','result','저장된\x20사진으로\x20추천\x20스타일을\x20입혀\x20볼게요…','_beforeNav','cut','filter','viaSalon','open','\x20+\x20','\x20outfit','useSavedBtn','from','[에이전트\x20링크]\x20조정\x20화면\x20건너뛰고\x20헤어\x20입힘\x20','search','replaceState','[에이전트\x20링크]\x20중립\x203D\x20미리\x20만들기\x20시작','[에이전트\x20링크]\x20사진\x20분석\x20준비\x20','[에이전트\x20링크]\x20결과\x20올리기\x20실패','div','pendingSpecId','delete','hash','forEach','Trying\x20the\x20picks\x20on\x20your\x20saved\x20photos…','now','function','개를\x20스타일\x20목록에\x20더\x20넣어\x20뒀어요','\x20·\x20','AGENT_LINK','Salon\x20·\x20','[에이전트\x20링크]\x20헤어\x20받기\x20실패','salonBookRemember','click','last','parse','cssText','[에이전트\x20링크]\x20미용실\x20경로로\x20헤어\x20','getElementById','objectStore','Your\x20recommended\x20styles\x20are\x20ready\x20—\x20take\x20a\x20face\x20photo\x20and\x20press\x20Next\x20to\x20try\x20them\x20on','[에이전트\x20링크]\x20사진\x20분석\x20실패','male','Applied\x20','split','Couldn\x27t\x20load\x20the\x20hairstyle','push','Trying\x20on\x20your\x20recommended\x20picks…','tryon','get','model3d','readonly','stringify','female','keys','key','\x20입혔어요','1487076SikqtV','헤어스타일을\x20불러오지\x20못했어요','undefined','call','onupgradeneeded','[에이전트\x20링크]\x20헤어\x20스펙\x20바로\x20걸기\x20실패','hair','href','origin','[에이전트\x20링크]\x20헤어\x20입히기가\x20끝나지\x20않았습니다\x20·\x20','5ySEdiP','\x20/\x20','hide','AGENT_RESULT','onerror','입힘\x20','perm','agent','createElement','salon_','map','onsuccess','[에이전트\x20링크]\x20몸\x20성별\x20바꾸기\x20실패','prototype','findIndex','style\x20not\x20found','string','[에이전트\x20링크]\x20옷에\x20맞춰\x20몸을\x20','transaction','removeChild','name','appendChild','__agentNoCam','state','product','미용실\x20·\x20','hasOwnProperty','round','agentLinkBanner','ms\x20(스타일\x20화면\x20안\x20거침)','no-store','gyeol-saved-photos','spec','[에이전트\x20링크]\x20미용실\x20경로\x20입히기\x20실패','some','#6B4A2E','1576983OOIBXA','미용실\x20스타일','slice','success','67634zTWWmh','body','show','추천받은\x20스타일을\x20입혀\x20볼게요…','AGENT_VEIL','3CZGbFn','outfits','style','textContent','Added\x20','gender','1011272YHvTZh','object','length','warn','[에이전트\x20링크]\x20중립\x203D\x20미리\x20만들기\x20실패','curl','replace','hair3Dneutral','[에이전트\x20링크]\x20바로\x20입히지\x20못해\x20조정\x20화면으로\x20넘깁니다'];al00_0x15e6=function(){return _0xe9e7d7;};return al00_0x15e6();}function al00_0x4505(_0x1a0111,_0x9f7be6){_0x1a0111=_0x1a0111-0x101;var _0x15e652=al00_0x15e6();var _0x4505e5=_0x15e652[_0x1a0111];return _0x4505e5;}(function(_0x235a92,_0x550656){var _0x1a809f=al00_0x4505,_0x4f20f3=_0x235a92();while(!![]){try{var _0xc8b207=-parseInt(_0x1a809f(0x175))/0x1*(-parseInt(_0x1a809f(0x101))/0x2)+parseInt(_0x1a809f(0x16c))/0x3+parseInt(_0x1a809f(0x17b))/0x4+-parseInt(_0x1a809f(0x148))/0x5*(-parseInt(_0x1a809f(0x13e))/0x6)+parseInt(_0x1a809f(0x170))/0x7*(parseInt(_0x1a809f(0x19e))/0x8)+-parseInt(_0x1a809f(0x1a6))/0x9*(parseInt(_0x1a809f(0x187))/0xa)+-parseInt(_0x1a809f(0x1ad))/0xb;if(_0xc8b207===_0x550656)break;else _0x4f20f3['push'](_0x4f20f3['shift']());}catch(_0x37d58d){_0x4f20f3['push'](_0x4f20f3['shift']());}}}(al00_0x15e6,0x53855),(function(){"use strict";var _0x1295cc=al00_0x4505;var _0x5b0714=window;if(_0x5b0714[_0x1295cc(0x122)]&&_0x5b0714[_0x1295cc(0x122)]['on']===![])return;var _0x1e814d=_0x5b0714[_0x1295cc(0x122)]||{},_0x19fa09;try{_0x19fa09=new URLSearchParams(location[_0x1295cc(0x113)]);}catch(_0x3a27f3){return;}if(_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x111))!==_0x1295cc(0x14f))return;var _0x417ea4=/^[A-Za-z0-9_-]{1,80}$/;function _0x4ecd36(_0x40f396){var _0x16f548=_0x1295cc;return String(_0x40f396||'')[_0x16f548(0x131)](',')[_0x16f548(0x152)](function(_0x3679ec){var _0x2f0512=_0x16f548;return _0x3679ec[_0x2f0512(0x194)]();})[_0x16f548(0x10b)](function(_0x318bbd){var _0x3dc9e8=_0x16f548;return _0x417ea4[_0x3dc9e8(0x18b)](_0x318bbd);})[_0x16f548(0x16e)](0x0,0x3);}var _0x2b40ee=_0x4ecd36(_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x176))||_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x160))),_0x5a9f1e=_0x4ecd36(_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x144))||_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x177))),_0x16c546={'id':String(_0x19fa09[_0x1295cc(0x136)](_0x1295cc(0x135))||''),'mt':String(_0x19fa09[_0x1295cc(0x136)]('mt')||''),'dt':String(_0x19fa09[_0x1295cc(0x136)]('dt')||'')};(!/^tj_[a-f0-9]{32}$/[_0x1295cc(0x18b)](_0x16c546['id'])||!/^[a-f0-9]{32}$/[_0x1295cc(0x18b)](_0x16c546['mt'])||!/^(glasses|tv|chat)$/[_0x1295cc(0x18b)](_0x16c546['dt']))&&(_0x16c546=null);try{[_0x1295cc(0x111),_0x1295cc(0x135),'mt','dt',_0x1295cc(0x176),_0x1295cc(0x144),_0x1295cc(0x160),_0x1295cc(0x1a9),_0x1295cc(0x177)][_0x1295cc(0x11c)](function(_0x48b348){var _0x350104=_0x1295cc;_0x19fa09[_0x350104(0x11a)](_0x48b348);});var _0x4dde21=_0x19fa09[_0x1295cc(0x192)]();history[_0x1295cc(0x114)](history[_0x1295cc(0x15f)],'',location[_0x1295cc(0x193)]+(_0x4dde21?'?'+_0x4dde21:'')+location[_0x1295cc(0x11b)]);}catch(_0x134632){}if(!_0x2b40ee[_0x1295cc(0x17d)]&&!_0x5a9f1e[_0x1295cc(0x17d)]){_0x5b0714[_0x1295cc(0x15e)]=![],_0x15f6ee(![]);return;}function _0x311f04(){var _0x492335=_0x1295cc;try{return typeof uiLang!==_0x492335(0x140)&&uiLang==='en';}catch(_0x342599){return![];}}function _0x33654a(_0x16b00d,_0x44b912){return _0x311f04()?_0x44b912:_0x16b00d;}function _0x403e4f(_0x2c0711){var _0x17d2eb=_0x1295cc;try{if(typeof bodyToast===_0x17d2eb(0x11f))return bodyToast(_0x2c0711);if(typeof showToast===_0x17d2eb(0x11f))return showToast(_0x2c0711);}catch(_0x3fa4f2){}}function _0x2c5a04(){var _0x55ba33=_0x1295cc;try{return new URL(BODY_SHOP[_0x55ba33(0x1a5)]||BODY_SHOP[_0x55ba33(0x1a4)],location[_0x55ba33(0x145)])[_0x55ba33(0x146)];}catch(_0x14cdaa){return'';}}function _0x33e7c4(){var _0x20a6f3=_0x1295cc;return typeof applyShopPick===_0x20a6f3(0x11f)&&typeof STYLES!==_0x20a6f3(0x140)&&typeof STYLE_SPECS!==_0x20a6f3(0x140)&&typeof state!==_0x20a6f3(0x140)&&typeof applyStyleSpecAndRender===_0x20a6f3(0x11f)&&typeof navTo===_0x20a6f3(0x11f);}function _0x1a6c71(_0x4f5125){var _0x4ea577=_0x1295cc,_0x7a4ab7=Date[_0x4ea577(0x11e)]();(function _0x251a6d(){var _0x24e395=_0x4ea577;if(_0x33e7c4())return setTimeout(_0x4f5125,0x190);if(Date[_0x24e395(0x11e)]()-_0x7a4ab7<0x7530)return setTimeout(_0x251a6d,0xc8);console[_0x24e395(0x17e)](_0x24e395(0x102)),_0x15f6ee(![]);}());}function _0x15f6ee(_0x2a7cc9){var _0x31affe=_0x1295cc;try{_0x5b0714[_0x31affe(0x174)]&&_0x5b0714[_0x31affe(0x174)][_0x2a7cc9?_0x31affe(0x172):_0x31affe(0x14a)]();}catch(_0x5e089c){}}async function _0x3faf91(){var _0x380dfc=_0x1295cc,_0x560c27=0x0;for(var _0x11c956=0x0;_0x11c956<_0x2b40ee[_0x380dfc(0x17d)];_0x11c956++){try{await applyShopPick(_0x2b40ee[_0x11c956])&&_0x560c27++;}catch(_0x1d4cb8){console[_0x380dfc(0x17e)](_0x380dfc(0x106),_0x2b40ee[_0x11c956],_0x1d4cb8);}}return _0x560c27;}async function _0x352d74(_0x26be6b){var _0x4e419c=_0x1295cc,_0x1aead4=_0x2c5a04();if(!_0x1aead4)throw new Error(_0x4e419c(0x18d));var _0x29a907=await fetch(_0x1aead4+_0x4e419c(0x103)+encodeURIComponent(_0x26be6b),{'cache':_0x4e419c(0x166)}),_0x1e0bea=await _0x29a907[_0x4e419c(0x198)](),_0x4fa08a=_0x1e0bea&&_0x1e0bea[_0x4e419c(0x16f)]&&_0x1e0bea[_0x4e419c(0x177)];if(!_0x4fa08a||!_0x4fa08a[_0x4e419c(0x168)]||typeof _0x4fa08a[_0x4e419c(0x168)]!==_0x4e419c(0x17c)||!_0x4fa08a[_0x4e419c(0x168)][_0x4e419c(0x10a)])throw new Error(_0x4e419c(0x157));var _0x3919a2=JSON[_0x4e419c(0x128)](JSON[_0x4e419c(0x139)](_0x4fa08a[_0x4e419c(0x168)]));_0x3919a2[_0x4e419c(0x1a2)]!==undefined&&!/^#[0-9A-Fa-f]{6}$/[_0x4e419c(0x18b)](String(_0x3919a2[_0x4e419c(0x1a2)]))&&delete _0x3919a2[_0x4e419c(0x1a2)];var _0x15e4a6=_0x4fa08a[_0x4e419c(0x1a9)]&&typeof _0x4fa08a[_0x4e419c(0x1a9)][_0x4e419c(0x15c)]===_0x4e419c(0x158)?_0x4fa08a[_0x4e419c(0x1a9)][_0x4e419c(0x15c)][_0x4e419c(0x16e)](0x0,0x50):'',_0x1f5461=String(_0x4fa08a[_0x4e419c(0x15c)]||_0x3919a2[_0x4e419c(0x15c)]||_0x33654a(_0x4e419c(0x16d),_0x4e419c(0x18f)))[_0x4e419c(0x16e)](0x0,0x50);_0x3919a2[_0x4e419c(0x15c)]=_0x15e4a6?_0x15e4a6+_0x4e419c(0x121)+_0x1f5461:_0x1f5461;var _0x4b6d6a=_0x4e419c(0x151)+_0x26be6b[_0x4e419c(0x181)](/-/g,'_');STYLE_SPECS[_0x4b6d6a]=_0x3919a2;try{var _0x5b1211=typeof _0x3919a2[_0x4e419c(0x190)]===_0x4e419c(0x158)?_0x3919a2[_0x4e419c(0x190)]:'';typeof STYLE_TUNES!==_0x4e419c(0x140)&&(_0x5b1211&&Object[_0x4e419c(0x155)][_0x4e419c(0x162)][_0x4e419c(0x141)](STYLE_TUNES,_0x5b1211)?STYLE_TUNES[_0x4b6d6a]=STYLE_TUNES[_0x5b1211]:delete STYLE_TUNES[_0x4b6d6a]);}catch(_0x305940){}var _0xce1d0d={'id':_0x4b6d6a,'specId':_0x4b6d6a,'spec':_0x3919a2,'name':_0x1f5461,'tags':_0x15e4a6?_0x33654a(_0x4e419c(0x161),_0x4e419c(0x123))+_0x15e4a6:_0x33654a(_0x4e419c(0x16d),_0x4e419c(0x18f)),'isSalon':!![],'colorHex':_0x3919a2[_0x4e419c(0x1a2)]||_0x4e419c(0x16b),'length':0x32,'curl':_0x3919a2[_0x4e419c(0x14e)]&&typeof _0x3919a2[_0x4e419c(0x14e)][_0x4e419c(0x180)]===_0x4e419c(0x18c)?_0x3919a2[_0x4e419c(0x14e)][_0x4e419c(0x180)]:0x0,'volume':0x32},_0x2335e6=STYLES[_0x4e419c(0x156)](function(_0x5ae89e){return _0x5ae89e&&_0x5ae89e['id']===_0x4b6d6a;});return _0x2335e6>=0x0?STYLES[_0x2335e6]=_0xce1d0d:STYLES[_0x4e419c(0x133)](_0xce1d0d),typeof buildStyleGrid===_0x4e419c(0x11f)&&buildStyleGrid(),{'key':_0x4b6d6a,'styleName':_0x1f5461,'st':_0x4fa08a};}function _0xf92737(){var _0xae2329=_0x1295cc;_0x5b0714[_0xae2329(0x15e)]=![];}setTimeout(_0xf92737,0xea60);function _0x52b525(){var _0x26d085=_0x1295cc;try{return!!state[_0x26d085(0x19a)]&&!!Object[_0x26d085(0x13b)](state[_0x26d085(0x19a)])[_0x26d085(0x16a)](function(_0x443cc4){var _0x5bb867=_0x26d085;return!!state[_0x5bb867(0x19a)][_0x443cc4];});}catch(_0x266add){return![];}}function _0x4eca8b(){return new Promise(function(_0xa7dfa1){var _0x3fdf39=al00_0x4505;try{var _0x307f79=indexedDB[_0x3fdf39(0x10d)](_0x3fdf39(0x167),0x1);_0x307f79[_0x3fdf39(0x142)]=function(){var _0x5b41ee=_0x3fdf39;_0x307f79[_0x5b41ee(0x107)][_0x5b41ee(0x1ab)](_0x5b41ee(0x19a));},_0x307f79[_0x3fdf39(0x14c)]=function(){_0xa7dfa1(null);},_0x307f79[_0x3fdf39(0x153)]=function(){var _0x3c03db=_0x3fdf39;try{var _0x5061ce=_0x307f79[_0x3c03db(0x107)],_0x536539=_0x5061ce[_0x3c03db(0x15a)](_0x3c03db(0x19a),_0x3c03db(0x138)),_0xd03f93=_0x536539[_0x3c03db(0x12c)](_0x3c03db(0x19a))[_0x3c03db(0x136)](_0x3c03db(0x127));_0xd03f93[_0x3c03db(0x153)]=function(){var _0x36cc3d=_0x3c03db,_0x1e829e=_0xd03f93[_0x36cc3d(0x107)];_0x5061ce[_0x36cc3d(0x1a3)](),_0xa7dfa1(_0x1e829e&&_0x1e829e[_0x36cc3d(0x19a)]&&Object[_0x36cc3d(0x13b)](_0x1e829e[_0x36cc3d(0x19a)])[_0x36cc3d(0x17d)]?_0x1e829e:null);},_0xd03f93[_0x3c03db(0x14c)]=function(){var _0x471b5e=_0x3c03db;_0x5061ce[_0x471b5e(0x1a3)](),_0xa7dfa1(null);};}catch(_0x3193ff){_0xa7dfa1(null);}};}catch(_0x32ed5b){_0xa7dfa1(null);}});}function _0x15bf77(_0x35ede9){return new Promise(function(_0x4ce2b9){setTimeout(_0x4ce2b9,_0x35ede9);});}async function _0x57afdd(_0x116015,_0x532f40,_0x4c4b5a){var _0x480594=_0x1295cc,_0x513427=Date[_0x480594(0x11e)]();while(Date[_0x480594(0x11e)]()-_0x513427<_0x532f40){try{if(_0x116015())return!![];}catch(_0x291974){}await _0x15bf77(_0x4c4b5a||0xc8);}return![];}async function _0x58825e(){var _0x4d718c=_0x1295cc;if(!await _0x57afdd(function(){var _0x27ad4c=al00_0x4505;return document[_0x27ad4c(0x12b)](_0x27ad4c(0x110));},0x1f40))return![];return document[_0x4d718c(0x12b)](_0x4d718c(0x110))[_0x4d718c(0x126)](),_0x57afdd(_0x52b525,0x1f40);}var _0x46fe1e=null;function _0x4da5b3(){var _0x14a018=_0x1295cc;if(_0x46fe1e)return;_0x46fe1e=document[_0x14a018(0x150)](_0x14a018(0x118)),_0x46fe1e['id']=_0x14a018(0x164),_0x46fe1e[_0x14a018(0x177)][_0x14a018(0x129)]=_0x14a018(0x197),_0x46fe1e[_0x14a018(0x178)]=_0x33654a(_0x14a018(0x1a1),_0x14a018(0x12d)),document[_0x14a018(0x171)][_0x14a018(0x15d)](_0x46fe1e);}function _0x4ad227(){var _0x294952=_0x1295cc;_0x46fe1e&&_0x46fe1e[_0x294952(0x19b)]&&_0x46fe1e[_0x294952(0x19b)][_0x294952(0x15b)](_0x46fe1e),_0x46fe1e=null;}async function _0x5c1dd5(_0x32b3b0){var _0xcdeb0e=_0x1295cc,_0xab0ef9=_0x32b3b0[_0xcdeb0e(0x13c)];_0x32b3b0['st']&&_0x32b3b0['st'][_0xcdeb0e(0x1a9)]&&typeof _0x5b0714[_0xcdeb0e(0x125)]===_0xcdeb0e(0x11f)&&_0x5b0714[_0xcdeb0e(0x125)](_0x32b3b0['st'][_0xcdeb0e(0x1a9)]['id'],_0x32b3b0['st'][_0xcdeb0e(0x1a9)][_0xcdeb0e(0x15c)]);if(_0x32b3b0[_0xcdeb0e(0x10c)]){var _0x543b90=performance[_0xcdeb0e(0x11e)](),_0x256eec=_0x32b3b0['st']&&_0x32b3b0['st'][_0xcdeb0e(0x1a9)]&&typeof _0x32b3b0['st'][_0xcdeb0e(0x1a9)][_0xcdeb0e(0x15c)]===_0xcdeb0e(0x158)?_0x32b3b0['st'][_0xcdeb0e(0x1a9)][_0xcdeb0e(0x15c)][_0xcdeb0e(0x16e)](0x0,0x50):'',_0x5d01d9=![];try{_0x5d01d9=await SALON_BRIDGE[_0xcdeb0e(0x1a8)](_0xab0ef9,STYLE_SPECS[_0xab0ef9],_0x32b3b0[_0xcdeb0e(0x189)],_0x256eec,{'quiet':!![]});}catch(_0x3adf93){console[_0xcdeb0e(0x17e)](_0xcdeb0e(0x169),_0x3adf93);}return console[_0xcdeb0e(0x199)](_0xcdeb0e(0x12a)+(_0x5d01d9?_0xcdeb0e(0x14d):_0xcdeb0e(0x18e))+Math[_0xcdeb0e(0x163)](performance[_0xcdeb0e(0x11e)]()-_0x543b90)+'ms'),_0x5d01d9;}selectStyle(_0xab0ef9),state[_0xcdeb0e(0x119)]=null,state[_0xcdeb0e(0x196)]=null;var _0x594103=performance[_0xcdeb0e(0x11e)]();try{applyStyleSpecAndRender(_0xab0ef9);}catch(_0x35ba11){console[_0xcdeb0e(0x17e)](_0xcdeb0e(0x143),_0x35ba11);}var _0x597989=await _0x57afdd(function(){var _0x4d6fd0=_0xcdeb0e;return state[_0x4d6fd0(0x196)]===_0xab0ef9;},0xafc8,0x96);if(!_0x597989){console[_0xcdeb0e(0x17e)](_0xcdeb0e(0x183)),state[_0xcdeb0e(0x119)]=_0xab0ef9;try{await navTo(_0xcdeb0e(0x104));}catch(_0x599996){console[_0xcdeb0e(0x17e)](_0xcdeb0e(0x18a),_0x599996);}_0x597989=await _0x57afdd(function(){var _0x20fbf0=_0xcdeb0e;return state[_0x20fbf0(0x196)]===_0xab0ef9;},0x7530,0x96);}else console[_0xcdeb0e(0x199)](_0xcdeb0e(0x112)+Math[_0xcdeb0e(0x163)](performance[_0xcdeb0e(0x11e)]()-_0x594103)+'ms');!_0x597989&&console[_0xcdeb0e(0x17e)](_0xcdeb0e(0x147)+state[_0xcdeb0e(0x196)]+_0xcdeb0e(0x149)+currentScreen);try{await navTo(_0xcdeb0e(0x137));}catch(_0x59dbc6){}return _0x597989;}async function _0x170753(){var _0x3f691b=_0x1295cc;if(!_0x2b40ee[_0x3f691b(0x17d)]||typeof BODY_BASE===_0x3f691b(0x140)||typeof setBodyGender!==_0x3f691b(0x11f))return;var _0x42ecd6=[];try{_0x42ecd6=(typeof loadShopCatalog===_0x3f691b(0x11f)?await loadShopCatalog():[])||[];}catch(_0x2886b1){}var _0x84978b=null;for(var _0x13444e=0x0;_0x13444e<_0x2b40ee[_0x3f691b(0x17d)]&&!_0x84978b;_0x13444e++){_0x84978b=_0x42ecd6[_0x3f691b(0x19f)](function(_0x5e1773){return _0x5e1773&&_0x5e1773['id']===_0x2b40ee[_0x13444e];})||null;}if(!_0x84978b||!_0x84978b[_0x3f691b(0x105)])return;var _0xfc9a58=BODY_BASE[_0x3f691b(0x17a)],_0x23e119=_0x84978b[_0x3f691b(0x105)][_0xfc9a58]?_0xfc9a58:_0x84978b[_0x3f691b(0x105)][_0x3f691b(0x12f)]?_0x3f691b(0x12f):_0x84978b[_0x3f691b(0x105)][_0x3f691b(0x13a)]?_0x3f691b(0x13a):_0xfc9a58;if(_0x23e119!==_0xfc9a58)try{await setBodyGender(_0x23e119),console[_0x3f691b(0x199)](_0x3f691b(0x159)+_0x23e119+_0x3f691b(0x19d));}catch(_0x419012){console[_0x3f691b(0x17e)](_0x3f691b(0x154),_0x419012);}}function _0x29af55(){var _0x455c9e=_0x1295cc;try{return typeof _bodyRig!==_0x455c9e(0x140)&&!!_bodyRig;}catch(_0x1133e3){return![];}}function _0x3bf044(){var _0x243238=_0x1295cc;if(_0x1e814d[_0x243238(0x191)]===![])return;try{if(typeof state!==_0x243238(0x140)&&!state[_0x243238(0x182)]&&typeof buildNeutralHair3D===_0x243238(0x11f)&&stylePrepDone===!![]){console[_0x243238(0x199)](_0x243238(0x115));var _0x5f32ae=performance[_0x243238(0x11e)]();buildNeutralHair3D(function(){var _0x5a9760=_0x243238;console[_0x5a9760(0x199)](_0x5a9760(0x188)+Math[_0x5a9760(0x163)](performance[_0x5a9760(0x11e)]()-_0x5f32ae)+'ms');});}}catch(_0x3f7351){console[_0x243238(0x17e)](_0x243238(0x17f),_0x3f7351);}}_0x1a6c71(async function(){var _0x52c603=_0x1295cc,_0x46448d=_0x1e814d[_0x52c603(0x191)]!==![],_0x516f4f=(async function(){var _0x3c5137=_0x52c603,_0x2d10c6=[];for(var _0x55fa89=0x0;_0x55fa89<_0x5a9f1e[_0x3c5137(0x17d)];_0x55fa89++){try{_0x2d10c6[_0x3c5137(0x133)](await _0x352d74(_0x5a9f1e[_0x55fa89]));}catch(_0x12927c){console[_0x3c5137(0x17e)](_0x3c5137(0x124),_0x5a9f1e[_0x55fa89],_0x12927c);}}return _0x2d10c6;}());if(_0x46448d&&_0x2b40ee[_0x52c603(0x17d)]&&typeof loadShopCatalog===_0x52c603(0x11f))try{loadShopCatalog();}catch(_0x1ffac3){}var _0x1cd3fd=_0x46448d?null:await _0x516f4f,_0x4d8e20=typeof SALON_BRIDGE!==_0x52c603(0x140)&&SALON_BRIDGE['on']!==![]&&typeof SALON_BRIDGE[_0x52c603(0x1a8)]===_0x52c603(0x11f),_0x205aa9=_0x52b525()?_0x52c603(0x184):await _0x4eca8b()&&await _0x58825e()?_0x52c603(0x185):_0x52c603(0x1a0);_0xf92737();if(_0x205aa9===_0x52c603(0x1a0)){try{typeof currentScreen!==_0x52c603(0x140)&&currentScreen!==_0x52c603(0x186)&&navTo(_0x52c603(0x186));}catch(_0x366bb3){}try{(typeof cameraStream===_0x52c603(0x140)||!cameraStream)&&initCamera();}catch(_0x34ce24){}_0x15f6ee(![]),_0x4da5b3();var _0x1370ca=await _0x57afdd(function(){var _0x29ccf1=_0x52c603;return _0x52b525()&&currentScreen!==_0x29ccf1(0x186);},0x1b7740,0x12c);_0x4ad227();if(!_0x1370ca)return;_0x15f6ee(!![]);var _0x58aba4=await _0x57afdd(function(){return stylePrepDone===!![];},0x493e0,0x12c);if(!_0x58aba4){_0x15f6ee(![]);return;}}else{_0x403e4f(_0x205aa9===_0x52c603(0x185)?_0x33654a(_0x52c603(0x108),_0x52c603(0x11d)):_0x33654a(_0x52c603(0x173),_0x52c603(0x134)));if(_0x4d8e20){var _0xd0f3c7=performance[_0x52c603(0x11e)]();try{typeof PHOTO_CHANGE!==_0x52c603(0x140)&&typeof PHOTO_CHANGE[_0x52c603(0x109)]===_0x52c603(0x11f)&&await PHOTO_CHANGE[_0x52c603(0x109)](_0x52c603(0x177));}catch(_0x1f109a){}try{stylePrepDone!==!![]&&typeof PREP_EARLY!==_0x52c603(0x140)&&PREP_EARLY['p']&&await PREP_EARLY['p'];}catch(_0x19db7d){}try{stylePrepDone!==!![]&&typeof runStyleAnalysisPipeline===_0x52c603(0x11f)&&await runStyleAnalysisPipeline();}catch(_0x346877){console[_0x52c603(0x17e)](_0x52c603(0x12e),_0x346877);}stylePrepDone!==!![]?_0x4d8e20=![]:console[_0x52c603(0x199)](_0x52c603(0x116)+Math[_0x52c603(0x163)](performance[_0x52c603(0x11e)]()-_0xd0f3c7)+_0x52c603(0x165));}if(!_0x4d8e20)try{await navTo(_0x52c603(0x177));}catch(_0x1e441e){console[_0x52c603(0x17e)](_0x52c603(0x12e),_0x1e441e);}}if(_0x4d8e20&&_0x205aa9!==_0x52c603(0x1a0)){_0x3bf044();var _0xf7bb37=await Promise[_0x52c603(0x19c)]([_0x516f4f,_0x170753()]);_0x1cd3fd=_0xf7bb37[0x0],_0x1cd3fd[_0x52c603(0x11c)](function(_0x482913){var _0x1875ed=_0x52c603;_0x482913[_0x1875ed(0x10c)]=!![];});}else{if(_0x46448d){_0x3bf044();var _0x391647=await Promise[_0x52c603(0x19c)]([_0x516f4f,_0x170753()]);_0x1cd3fd=_0x391647[0x0];}else await _0x170753();}_0x5a9f1e[_0x52c603(0x17d)]&&!_0x1cd3fd[_0x52c603(0x17d)]&&_0x403e4f(_0x33654a(_0x52c603(0x13f),_0x52c603(0x132)));var _0x5361fc=null,_0x167a36=!_0x1cd3fd[_0x52c603(0x17d)];_0x1cd3fd[_0x52c603(0x17d)]&&await _0x5c1dd5(_0x1cd3fd[0x0])&&(_0x5361fc=_0x1cd3fd[0x0][_0x52c603(0x189)],_0x167a36=!![]);var _0x7b32a6=0x0;!_0x167a36&&_0x15f6ee(![]);if(_0x2b40ee[_0x52c603(0x17d)]){if(_0x167a36)try{currentScreen!==_0x52c603(0x137)&&navTo(_0x52c603(0x137));}catch(_0x2e1146){}await _0x57afdd(_0x29af55,_0x167a36?0xea60:0x927c0,0x12c)?(await _0x15bf77(0x12c),_0x7b32a6=await _0x3faf91()):console[_0x52c603(0x17e)](_0x52c603(0x1a7));}_0x15f6ee(![]);var _0x2ba16c=[];_0x7b32a6&&_0x2ba16c[_0x52c603(0x133)](_0x33654a('옷\x20'+_0x7b32a6+'벌',_0x7b32a6+_0x52c603(0x10f)+(_0x7b32a6>0x1?'s':'')));_0x5361fc&&_0x2ba16c[_0x52c603(0x133)](_0x5361fc);_0x2ba16c[_0x52c603(0x17d)]&&_0x403e4f(_0x33654a(_0x2ba16c[_0x52c603(0x1aa)](_0x52c603(0x10e))+_0x52c603(0x13d),_0x52c603(0x130)+_0x2ba16c[_0x52c603(0x1aa)](_0x52c603(0x10e))));_0x5361fc&&_0x1cd3fd[_0x52c603(0x17d)]>0x1&&setTimeout(function(){var _0x35b132=_0x52c603;_0x403e4f(_0x33654a(_0x35b132(0x1ac)+(_0x1cd3fd[_0x35b132(0x17d)]-0x1)+_0x35b132(0x120),_0x35b132(0x179)+(_0x1cd3fd[_0x35b132(0x17d)]-0x1)+_0x35b132(0x195)));},0x9c4);if(_0x16c546&&_0x2ba16c[_0x52c603(0x17d)]&&typeof currentScreen!==_0x52c603(0x140)&&currentScreen===_0x52c603(0x137)&&_0x5b0714[_0x52c603(0x14b)]&&typeof _0x5b0714[_0x52c603(0x14b)][_0x52c603(0x186)]===_0x52c603(0x11f)){await _0x15bf77(0x4b0);try{await _0x5b0714[_0x52c603(0x14b)][_0x52c603(0x186)](_0x16c546);}catch(_0x232b2b){console[_0x52c603(0x17e)](_0x52c603(0x117),_0x232b2b);}}});}()));
+(function () {
+  "use strict";
+
+  var _0x1823bd = window;
+  if (_0x1823bd.AGENT_LINK && _0x1823bd.AGENT_LINK.on === false) {
+    return;
+  }
+  var _0x41b562 = _0x1823bd.AGENT_LINK || {};
+  var _0x2ce6ba;
+  try {
+    _0x2ce6ba = new URLSearchParams(location.search);
+  } catch (_0x46a5c8) {
+    return;
+  }
+  if (_0x2ce6ba.get("from") !== "agent") {
+    return;
+  }
+  var _0x397f5f = /^[A-Za-z0-9_-]{1,80}$/;
+  function _0x22ed3d(_0x399163) {
+    return String(_0x399163 || "")
+      .split(",")
+      .map(function (_0x100d32) {
+        return _0x100d32.trim();
+      })
+      .filter(function (_0x15ef7d) {
+        return _0x397f5f.test(_0x15ef7d);
+      })
+      .slice(0, 3);
+  }
+  var _0x5f175d = _0x22ed3d(
+    _0x2ce6ba.get("outfits") || _0x2ce6ba.get("product"),
+  );
+  var _0x4a12b7 = _0x22ed3d(_0x2ce6ba.get("hair") || _0x2ce6ba.get("style"));
+  var _0x1d4af1 = {
+    id: String(_0x2ce6ba.get("tryon") || ""),
+    mt: String(_0x2ce6ba.get("mt") || ""),
+    dt: String(_0x2ce6ba.get("dt") || ""),
+  };
+  if (
+    !/^tj_[a-f0-9]{32}$/.test(_0x1d4af1.id) ||
+    !/^[a-f0-9]{32}$/.test(_0x1d4af1.mt) ||
+    !/^(glasses|tv|chat)$/.test(_0x1d4af1.dt)
+  ) {
+    _0x1d4af1 = null;
+  }
+  try {
+    [
+      "from",
+      "tryon",
+      "mt",
+      "dt",
+      "outfits",
+      "hair",
+      "product",
+      "salon",
+      "style",
+    ].forEach(function (_0x40bf6e) {
+      _0x2ce6ba.delete(_0x40bf6e);
+    });
+    var _0x554bbc = _0x2ce6ba.toString();
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + (_0x554bbc ? "?" + _0x554bbc : "") + location.hash,
+    );
+  } catch (_0x3312c5) {}
+  if (!_0x5f175d.length && !_0x4a12b7.length) {
+    _0x1823bd.__agentNoCam = false;
+    _0x3c66ca(false);
+    return;
+  }
+  function _0x6c4e4b() {
+    try {
+      return typeof uiLang !== "undefined" && uiLang === "en";
+    } catch (_0xbdc3f3) {
+      return false;
+    }
+  }
+  function _0x7190c1(_0x1ac47d, _0x5f3522) {
+    if (_0x6c4e4b()) {
+      return _0x5f3522;
+    } else {
+      return _0x1ac47d;
+    }
+  }
+  function _0x1dc40e(_0x2f5f3a) {
+    try {
+      if (typeof bodyToast === "function") {
+        return bodyToast(_0x2f5f3a);
+      }
+      if (typeof showToast === "function") {
+        return showToast(_0x2f5f3a);
+      }
+    } catch (_0x551934) {}
+  }
+  function _0x20fff1() {
+    try {
+      return new URL(BODY_SHOP.assetBase || BODY_SHOP.pageUrl, location.href)
+        .origin;
+    } catch (_0x3ee20a) {
+      return "";
+    }
+  }
+  function _0x823f19() {
+    return (
+      typeof applyShopPick === "function" &&
+      typeof STYLES !== "undefined" &&
+      typeof STYLE_SPECS !== "undefined" &&
+      typeof state !== "undefined" &&
+      typeof applyStyleSpecAndRender === "function" &&
+      typeof navTo === "function"
+    );
+  }
+  function _0x43a6e2(_0x183fb5) {
+    var _0x358ea5 = Date.now();
+    (function _0x5809df() {
+      if (_0x823f19()) {
+        return setTimeout(_0x183fb5, 400);
+      }
+      if (Date.now() - _0x358ea5 < 30000) {
+        return setTimeout(_0x5809df, 200);
+      }
+      console.warn("[에이전트 링크] 앱 준비가 늦어 입혀 보기를 건너뜁니다");
+      _0x3c66ca(false);
+    })();
+  }
+  function _0x3c66ca(_0x1db4a7) {
+    try {
+      if (_0x1823bd.AGENT_VEIL) {
+        _0x1823bd.AGENT_VEIL[_0x1db4a7 ? "show" : "hide"]();
+      }
+    } catch (_0x2fb59d) {}
+  }
+  async function _0x35139f() {
+    var _0x3ec849 = 0;
+    for (var _0x3b3553 = 0; _0x3b3553 < _0x5f175d.length; _0x3b3553++) {
+      try {
+        if (await applyShopPick(_0x5f175d[_0x3b3553])) {
+          _0x3ec849++;
+        }
+      } catch (_0x1a0261) {
+        console.warn(
+          "[에이전트 링크] 옷 입히기 실패",
+          _0x5f175d[_0x3b3553],
+          _0x1a0261,
+        );
+      }
+    }
+    return _0x3ec849;
+  }
+  async function _0x4136e7(_0x5439e9) {
+    var _0x56ab32 = _0x20fff1();
+    if (!_0x56ab32) {
+      throw new Error("no shop origin");
+    }
+    var _0x4f08c4 = await fetch(
+      _0x56ab32 + "/api/salons/styles/" + encodeURIComponent(_0x5439e9),
+      {
+        cache: "no-store",
+      },
+    );
+    var _0x24d858 = await _0x4f08c4.json();
+    var _0x57d36d = _0x24d858 && _0x24d858.success && _0x24d858.style;
+    if (
+      !_0x57d36d ||
+      !_0x57d36d.spec ||
+      typeof _0x57d36d.spec !== "object" ||
+      !_0x57d36d.spec.cut
+    ) {
+      throw new Error("style not found");
+    }
+    var _0x598678 = JSON.parse(JSON.stringify(_0x57d36d.spec));
+    if (
+      _0x598678.color !== undefined &&
+      !/^#[0-9A-Fa-f]{6}$/.test(String(_0x598678.color))
+    ) {
+      delete _0x598678.color;
+    }
+    var _0x1015fc =
+      _0x57d36d.salon && typeof _0x57d36d.salon.name === "string"
+        ? _0x57d36d.salon.name.slice(0, 80)
+        : "";
+    var _0x551b76 = String(
+      _0x57d36d.name ||
+        _0x598678.name ||
+        _0x7190c1("미용실 스타일", "Salon style"),
+    ).slice(0, 80);
+    _0x598678.name = _0x1015fc ? _0x1015fc + " · " + _0x551b76 : _0x551b76;
+    var _0x997eda = "salon_" + _0x5439e9.replace(/-/g, "_");
+    STYLE_SPECS[_0x997eda] = _0x598678;
+    try {
+      var _0x14e72f = typeof _0x598678.base === "string" ? _0x598678.base : "";
+      if (typeof STYLE_TUNES !== "undefined") {
+        if (
+          _0x14e72f &&
+          Object.prototype.hasOwnProperty.call(STYLE_TUNES, _0x14e72f)
+        ) {
+          STYLE_TUNES[_0x997eda] = STYLE_TUNES[_0x14e72f];
+        } else {
+          delete STYLE_TUNES[_0x997eda];
+        }
+      }
+    } catch (_0x29073e) {}
+    var _0x195c14 = {
+      id: _0x997eda,
+      specId: _0x997eda,
+      spec: _0x598678,
+      name: _0x551b76,
+      tags: _0x1015fc
+        ? _0x7190c1("미용실 · ", "Salon · ") + _0x1015fc
+        : _0x7190c1("미용실 스타일", "Salon style"),
+      isSalon: true,
+      colorHex: _0x598678.color || "#6B4A2E",
+      length: 50,
+      curl:
+        _0x598678.perm && typeof _0x598678.perm.curl === "number"
+          ? _0x598678.perm.curl
+          : 0,
+      volume: 50,
+    };
+    var _0x820a46 = STYLES.findIndex(function (_0x44869c) {
+      return _0x44869c && _0x44869c.id === _0x997eda;
+    });
+    if (_0x820a46 >= 0) {
+      STYLES[_0x820a46] = _0x195c14;
+    } else {
+      STYLES.push(_0x195c14);
+    }
+    if (typeof buildStyleGrid === "function") {
+      buildStyleGrid();
+    }
+    return {
+      key: _0x997eda,
+      styleName: _0x551b76,
+      st: _0x57d36d,
+    };
+  }
+  function _0x5ad8e9() {
+    _0x1823bd.__agentNoCam = false;
+  }
+  setTimeout(_0x5ad8e9, 60000);
+  function _0x3f6fe2() {
+    try {
+      return (
+        !!state.shots &&
+        !!Object.keys(state.shots).some(function (_0x15c954) {
+          return !!state.shots[_0x15c954];
+        })
+      );
+    } catch (_0x149235) {
+      return false;
+    }
+  }
+  function _0x3dcc48() {
+    return new Promise(function (_0xe529d3) {
+      try {
+        var _0x2a47be = indexedDB.open("gyeol-saved-photos", 1);
+        _0x2a47be.onupgradeneeded = function () {
+          _0x2a47be.result.createObjectStore("shots");
+        };
+        _0x2a47be.onerror = function () {
+          _0xe529d3(null);
+        };
+        _0x2a47be.onsuccess = function () {
+          try {
+            var _0x2d94b9 = _0x2a47be.result;
+            var _0x2364d0 = _0x2d94b9.transaction("shots", "readonly");
+            var _0x518873 = _0x2364d0.objectStore("shots").get("last");
+            _0x518873.onsuccess = function () {
+              var _0x15f9aa = _0x518873.result;
+              _0x2d94b9.close();
+              _0xe529d3(
+                _0x15f9aa &&
+                  _0x15f9aa.shots &&
+                  Object.keys(_0x15f9aa.shots).length
+                  ? _0x15f9aa
+                  : null,
+              );
+            };
+            _0x518873.onerror = function () {
+              _0x2d94b9.close();
+              _0xe529d3(null);
+            };
+          } catch (_0x574b54) {
+            _0xe529d3(null);
+          }
+        };
+      } catch (_0xcd53bf) {
+        _0xe529d3(null);
+      }
+    });
+  }
+  function _0x4baf37(_0x50c1ef) {
+    return new Promise(function (_0x20df13) {
+      setTimeout(_0x20df13, _0x50c1ef);
+    });
+  }
+  async function _0x48dc4e(_0x33022d, _0x1b0988, _0x4f1488) {
+    var _0x2c5fa9 = Date.now();
+    while (Date.now() - _0x2c5fa9 < _0x1b0988) {
+      try {
+        if (_0x33022d()) {
+          return true;
+        }
+      } catch (_0x3f6ee6) {}
+      await _0x4baf37(_0x4f1488 || 200);
+    }
+    return false;
+  }
+  async function _0x1c77c4() {
+    if (
+      !(await _0x48dc4e(function () {
+        return document.getElementById("useSavedBtn");
+      }, 8000))
+    ) {
+      return false;
+    }
+    document.getElementById("useSavedBtn").click();
+    return _0x48dc4e(_0x3f6fe2, 8000);
+  }
+  var _0xe1987c = null;
+  function _0x400888() {
+    if (_0xe1987c) {
+      return;
+    }
+    _0xe1987c = document.createElement("div");
+    _0xe1987c.id = "agentLinkBanner";
+    _0xe1987c.style.cssText =
+      "position:fixed;left:12px;right:12px;top:12px;z-index:9998;padding:12px 14px;border-radius:12px;background:rgba(34,28,22,.94);color:#f3eadf;font:600 13px/1.45 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.3);";
+    _0xe1987c.textContent = _0x7190c1(
+      "추천받은 스타일이 준비됐어요 — 얼굴 사진을 찍고 [다음]을 누르면 입혀 드려요",
+      "Your recommended styles are ready — take a face photo and press Next to try them on",
+    );
+    document.body.appendChild(_0xe1987c);
+  }
+  function _0x46906d() {
+    if (_0xe1987c && _0xe1987c.parentNode) {
+      _0xe1987c.parentNode.removeChild(_0xe1987c);
+    }
+    _0xe1987c = null;
+  }
+  async function _0x112a95(_0x4b7526) {
+    var _0xb3c433 = _0x4b7526.key;
+    if (
+      _0x4b7526.st &&
+      _0x4b7526.st.salon &&
+      typeof _0x1823bd.salonBookRemember === "function"
+    ) {
+      _0x1823bd.salonBookRemember(
+        _0x4b7526.st.salon.id,
+        _0x4b7526.st.salon.name,
+      );
+    }
+    /* (2026-12-16) 미용실 경로로 넘김 — 지도에서 스타일을 고른 것과 똑같이 35 가 입히고 3D 화면을 연다. */
+    if (_0x4b7526.viaSalon) {
+      var _ts = performance.now();
+      var _salonName =
+        _0x4b7526.st && _0x4b7526.st.salon && typeof _0x4b7526.st.salon.name === "string"
+          ? _0x4b7526.st.salon.name.slice(0, 80)
+          : "";
+      var _ok = false;
+      try {
+        _ok = await SALON_BRIDGE.tryOn(
+          _0xb3c433,
+          STYLE_SPECS[_0xb3c433],
+          _0x4b7526.styleName,
+          _salonName,
+          { quiet: true },
+        );
+      } catch (_e3) {
+        console.warn("[에이전트 링크] 미용실 경로 입히기 실패", _e3);
+      }
+      console.log("[에이전트 링크] 미용실 경로로 헤어 " + (_ok ? "입힘 " : "못 입힘 ") + Math.round(performance.now() - _ts) + "ms");
+      return _ok;
+    }
+    /* (2026-12-16) 미용실 경로(35)와 같게 — 조정 화면(adjust)을 거치지 않는다.
+       예전엔 navTo("adjust") 가 원본 머리 미리보기(2D 원본 결 · 미니 3D · 섹션 패널)를 먼저 그리고
+       120ms 뒤에야 예약 스펙을 걸어서 느렸다. 스펙은 applyStyleSpecAndRender 가 중립 3D 가 없으면
+       스스로 만들고 건다. 바로 못 걸렸을 때만 예전처럼 조정 화면으로 넘긴다. */
+    selectStyle(_0xb3c433);
+    state.pendingSpecId = null;
+    state.specAppliedId = null;
+    var _t0 = performance.now();
+    try {
+      applyStyleSpecAndRender(_0xb3c433);
+    } catch (_0x2b1496) {
+      console.warn("[에이전트 링크] 헤어 스펙 바로 걸기 실패", _0x2b1496);
+    }
+    var _0x5162e7 = await _0x48dc4e(
+      function () {
+        return state.specAppliedId === _0xb3c433;
+      },
+      45000,
+      150,
+    );
+    if (!_0x5162e7) {
+      console.warn("[에이전트 링크] 바로 입히지 못해 조정 화면으로 넘깁니다");
+      state.pendingSpecId = _0xb3c433;
+      try {
+        await navTo("adjust");
+      } catch (_0x1d93d2) {
+        console.warn("[에이전트 링크] 조정 화면 이동 실패", _0x1d93d2);
+      }
+      _0x5162e7 = await _0x48dc4e(
+        function () {
+          return state.specAppliedId === _0xb3c433;
+        },
+        30000,
+        150,
+      );
+    } else {
+      console.log(
+        "[에이전트 링크] 조정 화면 건너뛰고 헤어 입힘 " +
+          Math.round(performance.now() - _t0) +
+          "ms",
+      );
+    }
+    if (!_0x5162e7) {
+      console.warn(
+        "[에이전트 링크] 헤어 입히기가 끝나지 않았습니다 · " +
+          state.specAppliedId +
+          " / " +
+          currentScreen,
+      );
+    }
+    try {
+      await navTo("model3d");
+    } catch (_0x240c91) {}
+    return _0x5162e7;
+  }
+  async function _0x4b4c7b() {
+    if (
+      !_0x5f175d.length ||
+      typeof BODY_BASE === "undefined" ||
+      typeof setBodyGender !== "function"
+    ) {
+      return;
+    }
+    var _0x5a18a5 = [];
+    try {
+      _0x5a18a5 =
+        (typeof loadShopCatalog === "function"
+          ? await loadShopCatalog()
+          : []) || [];
+    } catch (_0x1908e7) {}
+    var _0x34461c = null;
+    for (
+      var _0x321a6f = 0;
+      _0x321a6f < _0x5f175d.length && !_0x34461c;
+      _0x321a6f++
+    ) {
+      _0x34461c =
+        _0x5a18a5.find(function (_0x2f2c51) {
+          return _0x2f2c51 && _0x2f2c51.id === _0x5f175d[_0x321a6f];
+        }) || null;
+    }
+    if (!_0x34461c || !_0x34461c.mesh) {
+      return;
+    }
+    var _0x2c1c4e = BODY_BASE.gender;
+    var _0x49b9c6 = _0x34461c.mesh[_0x2c1c4e]
+      ? _0x2c1c4e
+      : _0x34461c.mesh.male
+        ? "male"
+        : _0x34461c.mesh.female
+          ? "female"
+          : _0x2c1c4e;
+    if (_0x49b9c6 !== _0x2c1c4e) {
+      try {
+        await setBodyGender(_0x49b9c6);
+        console.log("[에이전트 링크] 옷에 맞춰 몸을 " + _0x49b9c6 + " 로 바꿈");
+      } catch (_0x12942d) {
+        console.warn("[에이전트 링크] 몸 성별 바꾸기 실패", _0x12942d);
+      }
+    }
+  }
+  function _0x25bcf5() {
+    try {
+      return typeof _bodyRig !== "undefined" && !!_bodyRig;
+    } catch (_0x6d6c09) {
+      return false;
+    }
+  }
+  /* (2026-12-16 diet) 미용실 경로는 스타일 마네킹만 보여 준다 — 사진 가닥은 색·뿌리 자리로만 쓰고 기하는 버린다.
+     그래서 사진 가닥의 깊이를 다듬는 단계(깊이 주기 ≈5.6s · 원본 무늬 맞춤 · 이음새 각도)와
+     이미 저장된 분석이 가진 포즈 각도 재기를 이 경로에서만 끈다. 3D는 저장하지 않으니 남는 건 메모리뿐 —
+     손님이 스타일·촬영 화면으로 가면 플래그를 되돌리고 중립 3D를 버려 제대로 다시 만들게 한다. */
+  var _agentDiet = null;
+  function _agentDietOn() {
+    if (_agentDiet) return;
+    _agentDiet = {};
+    try { if (typeof LIFT_DEPTH !== "undefined") { _agentDiet.ld = LIFT_DEPTH.on; LIFT_DEPTH.on = false; } } catch (e) {}
+    try { if (typeof RAW_STEREO !== "undefined") { _agentDiet.rs = RAW_STEREO.on; RAW_STEREO.on = false; } } catch (e) {}
+    try { if (typeof VIEW_SEAM !== "undefined") { _agentDiet.vs = VIEW_SEAM.on; VIEW_SEAM.on = false; } } catch (e) {}
+    try { if (typeof SIDE_POSE_YAW !== "undefined") { _agentDiet.sp = SIDE_POSE_YAW.on; SIDE_POSE_YAW.on = false; } } catch (e) {}
+    try {
+      var _nav = window.navTo;
+      if (typeof _nav === "function" && !_nav._agentDiet) {
+        window.navTo = function (name) {
+          if (_agentDiet && (name === "style" || name === "capture")) _agentDietOff(true);
+          return _nav.apply(this, arguments);
+        };
+        window.navTo._agentDiet = true;
+      }
+    } catch (e) {}
+    console.log("[에이전트 링크] 다이어트 — 깊이 주기·원본 무늬·이음새·포즈 각도 끔(스타일·촬영 화면으로 가면 되돌림)");
+  }
+  function _agentDietOff(dropNeutral) {
+    var d = _agentDiet;
+    if (!d) return;
+    _agentDiet = null;
+    try { if ("ld" in d) LIFT_DEPTH.on = d.ld; } catch (e) {}
+    try { if ("rs" in d) RAW_STEREO.on = d.rs; } catch (e) {}
+    try { if ("vs" in d) VIEW_SEAM.on = d.vs; } catch (e) {}
+    try { if ("sp" in d) SIDE_POSE_YAW.on = d.sp; } catch (e) {}
+    if (dropNeutral) {
+      try { if (typeof state !== "undefined") state.hair3Dneutral = null; } catch (e) {}
+      console.log("[에이전트 링크] 다이어트 해제 — 중립 3D를 버리고 다음에 제대로 다시 만듦");
+    }
+  }
+  window.AGENT_DIET = { on: true, active: function () { return !!_agentDiet; }, off: function () { _agentDietOff(true); } };
+  function _0x2ac824(_diet) {
+    if (_diet && window.AGENT_DIET.on) _agentDietOn();
+    if (_0x41b562.early === false) {
+      return;
+    }
+    try {
+      if (
+        typeof state !== "undefined" &&
+        !state.hair3Dneutral &&
+        typeof buildNeutralHair3D === "function" &&
+        stylePrepDone === true
+      ) {
+        console.log("[에이전트 링크] 중립 3D 미리 만들기 시작");
+        var _0x449945 = performance.now();
+        buildNeutralHair3D(function () {
+          console.log(
+            "[에이전트 링크] 중립 3D 미리 만들기 끝 " +
+              Math.round(performance.now() - _0x449945) +
+              "ms",
+          );
+        });
+      }
+    } catch (_0x3fe516) {
+      console.warn("[에이전트 링크] 중립 3D 미리 만들기 실패", _0x3fe516);
+    }
+  }
+  _0x43a6e2(async function () {
+    var _0x59b493 = _0x41b562.early !== false;
+    var _0x21d125 = (async function () {
+      var _0x412fcf = [];
+      for (var _0x696177 = 0; _0x696177 < _0x4a12b7.length; _0x696177++) {
+        try {
+          _0x412fcf.push(await _0x4136e7(_0x4a12b7[_0x696177]));
+        } catch (_0x88cfb6) {
+          console.warn(
+            "[에이전트 링크] 헤어 받기 실패",
+            _0x4a12b7[_0x696177],
+            _0x88cfb6,
+          );
+        }
+      }
+      return _0x412fcf;
+    })();
+    if (
+      _0x59b493 &&
+      _0x5f175d.length &&
+      typeof loadShopCatalog === "function"
+    ) {
+      try {
+        loadShopCatalog();
+      } catch (_0xcad6a9) {}
+    }
+    var _0x4323f6 = _0x59b493 ? null : await _0x21d125;
+    var _salonPath =
+      typeof SALON_BRIDGE !== "undefined" &&
+      SALON_BRIDGE.on !== false &&
+      typeof SALON_BRIDGE.tryOn === "function";
+    var _0x333382 = _0x3f6fe2()
+      ? "have"
+      : (await _0x3dcc48()) && (await _0x1c77c4())
+        ? "saved"
+        : "none";
+    _0x5ad8e9();
+    if (_0x333382 === "none") {
+      try {
+        if (
+          typeof currentScreen !== "undefined" &&
+          currentScreen !== "capture"
+        ) {
+          navTo("capture");
+        }
+      } catch (_0x5c3f80) {}
+      try {
+        if (typeof cameraStream === "undefined" || !cameraStream) {
+          initCamera();
+        }
+      } catch (_0x2e2e5d) {}
+      _0x3c66ca(false);
+      _0x400888();
+      var _0x257294 = await _0x48dc4e(
+        function () {
+          return _0x3f6fe2() && currentScreen !== "capture";
+        },
+        1800000,
+        300,
+      );
+      _0x46906d();
+      if (!_0x257294) {
+        return;
+      }
+      _0x3c66ca(true);
+      var _0x35c49f = await _0x48dc4e(
+        function () {
+          return stylePrepDone === true;
+        },
+        300000,
+        300,
+      );
+      if (!_0x35c49f) {
+        _0x3c66ca(false);
+        return;
+      }
+    } else {
+      _0x1dc40e(
+        _0x333382 === "saved"
+          ? _0x7190c1(
+              "저장된 사진으로 추천 스타일을 입혀 볼게요…",
+              "Trying the picks on your saved photos…",
+            )
+          : _0x7190c1(
+              "추천받은 스타일을 입혀 볼게요…",
+              "Trying on your recommended picks…",
+            ),
+      );
+      /* (2026-12-16) 사진이 있으면 미용실 경로를 탄다 — 스타일 화면(navTo("style"))을 그리지 않고
+         사진 분석만 끝내 둔다(이미 끝났으면 바로 지나감). 헤어는 35 SALON_BRIDGE.tryOn 이 입히고,
+         옷부터는 다시 이 파일(에이전트 경로)이 입힌다. tryOn 이 없으면 예전처럼 스타일 화면을 거친다. */
+      if (_salonPath) {
+        var _tp = performance.now();
+        /* (2026-12-16b) 사진 지문을 먼저 기록 — 05 PHOTO_CHANGE 는 촬영 화면을 처음 떠날 때 지문이 없으면
+           "사진이 바뀜"으로 보고 분석·중립 3D·입힌 스타일을 전부 비운다. 스타일 화면을 안 거치니 그 순간이
+           헤어를 다 입힌 뒤(model3d 로 갈 때)가 돼서 중립 3D(12초)와 헤어를 한 번 더 만들었다.
+           navTo('style') 가 하던 대로 분석 전에 지문을 남긴다(아직 만든 게 없어 비울 것도 없음). */
+        try {
+          if (typeof PHOTO_CHANGE !== "undefined" && typeof PHOTO_CHANGE._beforeNav === "function") {
+            await PHOTO_CHANGE._beforeNav("style");
+          }
+        } catch (_e0) {}
+        try {
+          if (stylePrepDone !== true && typeof PREP_EARLY !== "undefined" && PREP_EARLY.p) {
+            await PREP_EARLY.p;
+          }
+        } catch (_e1) {}
+        try {
+          if (stylePrepDone !== true && typeof runStyleAnalysisPipeline === "function") {
+            await runStyleAnalysisPipeline();
+          }
+        } catch (_e2) {
+          console.warn("[에이전트 링크] 사진 분석 실패", _e2);
+        }
+        if (stylePrepDone !== true) {
+          _salonPath = false;
+        } else {
+          console.log("[에이전트 링크] 사진 분석 준비 " + Math.round(performance.now() - _tp) + "ms (스타일 화면 안 거침)");
+        }
+      }
+      if (!_salonPath) {
+        try {
+          await navTo("style");
+        } catch (_0x3ebf1c) {
+          console.warn("[에이전트 링크] 사진 분석 실패", _0x3ebf1c);
+        }
+      }
+    }
+    if (_salonPath && _0x333382 !== "none") {
+      // 미용실 경로 — 3D 중립 머리는 tryOn(applyStyleSpecAndRender)이 필요하면 스스로 만든다
+      // 헤어·옷을 받는 동안 중립 3D 를 미리 시작(한 번만 돌고, tryOn 은 끝나길 기다렸다가 입힘)
+      _0x2ac824(true);   // (2026-12-16 diet) 미용실 경로만 가벼운 중립 3D
+      var _hits = await Promise.all([_0x21d125, _0x4b4c7b()]);
+      _0x4323f6 = _hits[0];
+      _0x4323f6.forEach(function (h) { h.viaSalon = true; });
+    } else if (_0x59b493) {
+      _0x2ac824();
+      var _0x146ecf = await Promise.all([_0x21d125, _0x4b4c7b()]);
+      _0x4323f6 = _0x146ecf[0];
+    } else {
+      await _0x4b4c7b();
+    }
+    if (_0x4a12b7.length && !_0x4323f6.length) {
+      _0x1dc40e(
+        _0x7190c1(
+          "헤어스타일을 불러오지 못했어요",
+          "Couldn't load the hairstyle",
+        ),
+      );
+    }
+    var _0x19b229 = null;
+    var _0x4f1877 = !_0x4323f6.length;
+    if (_0x4323f6.length && (await _0x112a95(_0x4323f6[0]))) {
+      _0x19b229 = _0x4323f6[0].styleName;
+      _0x4f1877 = true;
+    }
+    var _0x44be85 = 0;
+    if (!_0x4f1877) {
+      _0x3c66ca(false);
+    }
+    if (_0x5f175d.length) {
+      if (_0x4f1877) {
+        try {
+          if (currentScreen !== "model3d") {
+            navTo("model3d");
+          }
+        } catch (_0x1e9be9) {}
+      }
+      if (await _0x48dc4e(_0x25bcf5, _0x4f1877 ? 60000 : 600000, 300)) {
+        await _0x4baf37(300);
+        _0x44be85 = await _0x35139f();
+      } else {
+        console.warn(
+          "[에이전트 링크] 3D 몸이 준비되지 않아 옷을 입히지 못했습니다",
+        );
+      }
+    }
+    _0x3c66ca(false);
+    var _0x37c1f6 = [];
+    if (_0x44be85) {
+      _0x37c1f6.push(
+        _0x7190c1(
+          "옷 " + _0x44be85 + "벌",
+          _0x44be85 + " outfit" + (_0x44be85 > 1 ? "s" : ""),
+        ),
+      );
+    }
+    if (_0x19b229) {
+      _0x37c1f6.push(_0x19b229);
+    }
+    if (_0x37c1f6.length) {
+      _0x1dc40e(
+        _0x7190c1(
+          _0x37c1f6.join(" + ") + " 입혔어요",
+          "Applied " + _0x37c1f6.join(" + "),
+        ),
+      );
+    }
+    if (_0x19b229 && _0x4323f6.length > 1) {
+      setTimeout(function () {
+        _0x1dc40e(
+          _0x7190c1(
+            "추천 헤어 " +
+              (_0x4323f6.length - 1) +
+              "개를 스타일 목록에 더 넣어 뒀어요",
+            "Added " +
+              (_0x4323f6.length - 1) +
+              " more recommended hairstyle(s) to the style list",
+          ),
+        );
+      }, 2500);
+    }
+    if (
+      _0x1d4af1 &&
+      _0x37c1f6.length &&
+      typeof currentScreen !== "undefined" &&
+      currentScreen === "model3d" &&
+      _0x1823bd.AGENT_RESULT &&
+      typeof _0x1823bd.AGENT_RESULT.capture === "function"
+    ) {
+      await _0x4baf37(1200);
+      try {
+        await _0x1823bd.AGENT_RESULT.capture(_0x1d4af1);
+      } catch (_0x4fac52) {
+        console.warn("[에이전트 링크] 결과 올리기 실패", _0x4fac52);
+      }
+    }
+  });
+})();
