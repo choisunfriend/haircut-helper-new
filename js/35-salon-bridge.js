@@ -96,8 +96,18 @@ function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang =
     spec.name = salonName ? salonName + ' · ' + styleName : styleName;
 
     const key = 'salon_' + rawId.replace(/-/g, '_');
+    if (SALON_BRIDGE.closeAfterApply) closeShopPanel();
+    const r = applySalonStyle(key, spec, styleName, salonName);
+    if (!r.ok) return reply(ev, { id: rawId, ok: false, error: r.error });
+    return reply(ev, { id: rawId, ok: true, pending: true });
+  });
+
+  /* (2026-12-16) 스타일 하나 입히기 — 지도(postMessage)와 에이전트 링크(61)가 같은 길을 탄다.
+     반환: { ok, error, done } — done 은 입혀지면 true, 20초 안에 못 입혀 조정 화면으로 넘기면 false 로 끝나는 Promise */
+  function applySalonStyle(key, spec, styleName, salonName, opts) {
+    opts = opts || {};
     if (typeof STYLE_SPECS === 'undefined' || typeof applyStyleSpecAndRender !== 'function') {
-      return reply(ev, { id: rawId, ok: false, error: salonL("이 버전의 Today's Stylepeek은 스타일 입어 보기를 지원하지 않아요", "This version of Today's Stylepeek cannot try on styles") });
+      return { ok: false, error: salonL("이 버전의 Today's Stylepeek은 스타일 입어 보기를 지원하지 않아요", "This version of Today's Stylepeek cannot try on styles") };
     }
     STYLE_SPECS[key] = spec;
     /* (2026-11-24) spec.base = 앱 기본 스타일 id(예: 'layered_bob_hush') → 그 스타일의 렌더 보정(17a STYLE_TUNES:
@@ -111,7 +121,6 @@ function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang =
         else delete STYLE_TUNES[key];
       }
     } catch (e) {}
-    if (SALON_BRIDGE.closeAfterApply) closeShopPanel();
 
     // 앱의 정석 순서를 그대로 타되, 중간 화면은 안 보이고 바로 3D 전신으로:
     //   ① 미용실 스타일을 스타일 목록에 카드로 넣음(이번 실행 동안만 · 저장 안 함 · 「미용실에 올리기」 대상 아님)
@@ -139,29 +148,39 @@ function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang =
       // 바로 입혀졌거나(res), 3D 머리를 만드는 중이면(17a 가 다 만든 뒤 스스로 다시 입힘) 끝날 때까지 기다렸다가
       // 3D 전신 화면을 새로 그림 — 중간 화면(스타일·조정)은 안 보임
       const t0 = Date.now();
-      (function waitThen3D() {
-        if (state.specAppliedId === pend) {
-          try {
-            if (typeof currentScreen !== 'undefined' && currentScreen === 'model3d') setupModel3DScreen();
-            else navTo('model3d');
-          } catch (e) { console.warn('[미용실] 3D 화면 열기 실패', e); }
-          toast(salonL(spec.name + ' 입혔어요', 'Applied ' + spec.name));
-          return;
-        }
-        if (Date.now() - t0 < 20000) return setTimeout(waitThen3D, 150);
-        // 20초 안에 못 입혔으면(사진·3D 머리가 없는 경우 등) 원래 흐름으로 — 조정 화면에서 입힘
-        console.warn('[미용실] 바로 입히지 못해 조정 화면으로 넘깁니다');
-        state.pendingSpecId = pend;
-        try { navTo('adjust'); } catch (e) { /* 무시 */ }
-        toast(salonL('3D 머리를 먼저 준비해야 해요 — 조정 화면에서 입힐게요', 'The 3D head needs preparing first — applying in Adjust'));
-      })();
-      if (!res) toast(salonL(spec.name + ' 을(를) 입히는 중…', 'Applying ' + spec.name + '…'));
-      return reply(ev, { id: rawId, ok: true, pending: true });
+      const done = new Promise(resolve => {
+        (function waitThen3D() {
+          if (state.specAppliedId === pend) {
+            try {
+              if (typeof currentScreen !== 'undefined' && currentScreen === 'model3d') setupModel3DScreen();
+              else navTo('model3d');
+            } catch (e) { console.warn('[미용실] 3D 화면 열기 실패', e); }
+            if (!opts.quiet) toast(salonL(spec.name + ' 입혔어요', 'Applied ' + spec.name));
+            return resolve(true);
+          }
+          if (Date.now() - t0 < 20000) return setTimeout(waitThen3D, 150);
+          // 20초 안에 못 입혔으면(사진·3D 머리가 없는 경우 등) 원래 흐름으로 — 조정 화면에서 입힘
+          console.warn('[미용실] 바로 입히지 못해 조정 화면으로 넘깁니다');
+          state.pendingSpecId = pend;
+          try { navTo('adjust'); } catch (e) { /* 무시 */ }
+          toast(salonL('3D 머리를 먼저 준비해야 해요 — 조정 화면에서 입힐게요', 'The 3D head needs preparing first — applying in Adjust'));
+          resolve(false);
+        })();
+      });
+      if (!res && !opts.quiet) toast(salonL(spec.name + ' 을(를) 입히는 중…', 'Applying ' + spec.name + '…'));
+      return { ok: true, done: done };
     } catch (e) {
       console.warn('[미용실] 스타일 고르기 실패', e);
-      return reply(ev, { id: rawId, ok: false, error: salonL('스타일을 입히지 못했어요 — 먼저 사진을 찍거나 마네킹으로 시작해 주세요', 'Could not apply — take a photo or start with the mannequin first') });
+      return { ok: false, error: salonL('스타일을 입히지 못했어요 — 먼저 사진을 찍거나 마네킹으로 시작해 주세요', 'Could not apply — take a photo or start with the mannequin first') };
     }
-  });
+  }
+  // (2026-12-16) 에이전트 링크(61)가 미용실 경로를 그대로 탄다 — 사진 분석이 끝나 있으면 화면 이동 없이 바로 입힘.
+  //   key·spec·이름은 61 이 /api/salons/styles/<id> 로 받아 다듬은 것. Promise<boolean>(입혀졌는가)를 돌려줌.
+  SALON_BRIDGE.tryOn = async function (key, spec, styleName, salonName, opts) {
+    const r = applySalonStyle(key, spec, styleName, salonName, opts);
+    if (!r.ok) { console.warn('[미용실] ' + r.error); return false; }
+    return r.done;
+  };
 
   // ---- 「미용실」 버튼 · 지도 패널 --------------------------------------------------------------
   function openSalonMap() {
