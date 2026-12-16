@@ -1,0 +1,24 @@
+{
+  "name": "stylepeek-dat",
+  "version": "0.1.0",
+  "description": "Stylepeek — Meta Wearables DAT 글래스 화면에 시착 그림을 띄우는 Capacitor 플러그인 (그림은 폰에서 글래스로 직접, 서버 저장 없음)",
+  "private": true,
+  "license": "UNLICENSED",
+  "files": [
+    "android/src",
+    "android/build.gradle",
+    "ios/Sources",
+    "Package.swift"
+  ],
+  "capacitor": {
+    "ios": {
+      "src": "."
+    },
+    "android": {
+      "src": "android"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^7.0.0"
+  }
+}

@@ -25,7 +25,8 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@mediapipe/tasks-vision": "^0.10.9",
     "three": "^0.128.0",
-    "@capacitor/android": "^7.6.10"
+    "@capacitor/android": "^7.6.10",
+    "stylepeek-dat": "file:plugins/stylepeek-dat"
   },
   "devDependencies": {
     "@capacitor/cli": "^7.6.10"

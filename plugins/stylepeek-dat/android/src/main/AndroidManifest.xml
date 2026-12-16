@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DAT 가 쓰는 권한 — 앱 매니페스트와 합쳐짐. APPLICATION_ID·CLIENT_TOKEN·URL scheme 은 앱 쪽에(README) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

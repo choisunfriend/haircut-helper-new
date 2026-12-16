@@ -1,0 +1,56 @@
+// Stylepeek DAT 플러그인 (Android) — Capacitor 7 플러그인 형식
+ext {
+    junitVersion = project.hasProperty('junitVersion') ? rootProject.ext.junitVersion : '4.13.2'
+    // Meta Wearables DAT SDK (Maven Central, com.meta.wearable)
+    mwdatVersion = project.hasProperty('mwdatVersion') ? rootProject.ext.mwdatVersion : '1.1.1'
+}
+
+buildscript {
+    ext.kotlin_version = project.hasProperty('kotlin_version') ? rootProject.ext.kotlin_version : '2.2.21'
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
+    }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace "com.ylcompany.stylepeek.dat"
+    // DAT 샘플 기준 compileSdk 36
+    compileSdk 36
+    defaultConfig {
+        // DAT SDK 는 Android 10(API 29) 이상
+        minSdkVersion 29
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 35
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+    lintOptions {
+        abortOnError false
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0"
+    implementation "com.meta.wearable:mwdat-core:$mwdatVersion"
+    implementation "com.meta.wearable:mwdat-display:$mwdatVersion"
+    // 글래스 없이 시험할 때 쓰는 가짜 글래스(Mock Device Kit). 출시 빌드에서는 빼도 됨 — README 참고
+    implementation "com.meta.wearable:mwdat-mockdevice:$mwdatVersion"
+}

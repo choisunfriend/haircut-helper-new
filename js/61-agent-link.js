@@ -16,6 +16,7 @@
   'use strict';
   var W = window;
   if (W.AGENT_LINK && W.AGENT_LINK.on === false) return;
+  var cfg = W.AGENT_LINK || {};   // (2026-12-16) .early=false 면 예전 시작 순서
   var p;
   try { p = new URLSearchParams(location.search); } catch (e) { return; }
   if (p.get('from') !== 'agent') return;
@@ -165,9 +166,15 @@
     selectStyle(key);
     if (state.pendingSpecId !== key) state.pendingSpecId = key;
     state.specAppliedId = null;
-    try { await navTo('model3d'); } catch (e) { console.warn('[에이전트 링크] 3D 이동 실패', e); }
-    var ok = await waitFor(function () { return state.specAppliedId === key && currentScreen === 'model3d'; }, 240000, 300);
+    // (2026-12-15) 3D 화면은 pendingSpecId 를 걸어 주지 않음(조정 화면에서만 검) — 그래서 240초를 다 기다렸음.
+    // 조정 화면으로 가서, 아직 안 걸렸으면 35-salon-bridge 처럼 여기서 바로 건다 → 걸리면 3D 로
+    try { await navTo('adjust'); } catch (e) { console.warn('[에이전트 링크] 3D 이동 실패', e); }
+    try {
+      if (state.specAppliedId !== key && state.pendingSpecId === key) { state.pendingSpecId = null; applyStyleSpecAndRender(key); }
+    } catch (e) { console.warn('[에이전트 링크] 헤어 스펙 바로 걸기 실패', e); }
+    var ok = await waitFor(function () { return state.specAppliedId === key; }, 60000, 150);
     if (!ok) console.warn('[에이전트 링크] 헤어 입히기가 끝나지 않았습니다 · ' + state.specAppliedId + ' / ' + currentScreen);
+    try { await navTo('model3d'); } catch (e) {}
     return ok;
   }
 
@@ -190,12 +197,34 @@
   // 옷은 반드시 몸이 생긴 뒤에 입힘)
   function bodyReady() { try { return typeof _bodyRig !== 'undefined' && !!_bodyRig; } catch (e) { return false; } }
 
+  // (2026-12-16) 시작 순서 앞당김 — 노트북 실측: 저장된 사진은 분석 보관(45)으로 0.2초인데, 그 뒤 조정 화면에 들어가서야
+  // 중립 3D(원본 머리 3D, 약 14초 · 폰 약 40초)를 만들기 시작했음. 그 앞에 헤어 스펙 받기 · 옷 목록 · 몸 성별 바꾸기가 차례로 있었음.
+  // 이제: ① 사진 불러오기를 맨 먼저 ② 헤어 스펙·옷 목록은 동시에 받기 시작 ③ 분석이 끝나자마자 중립 3D를 뒤에서 시작
+  //       (17b 단일 비행 — 나중에 조정·3D 화면이 부르면 새로 만들지 않고 끝나기를 기다림) ④ 그동안 몸 성별 바꾸기
+  // 끄기: AGENT_LINK.early=false (예전 순서)
+  function kickNeutral3D() {
+    if (cfg.early === false) return;
+    try {
+      if (typeof state !== 'undefined' && !state.hair3Dneutral && typeof buildNeutralHair3D === 'function' && stylePrepDone === true) {
+        console.log('[에이전트 링크] 중립 3D 미리 만들기 시작');
+        var t0 = performance.now();
+        buildNeutralHair3D(function () { console.log('[에이전트 링크] 중립 3D 미리 만들기 끝 ' + Math.round(performance.now() - t0) + 'ms'); });
+      }
+    } catch (e) { console.warn('[에이전트 링크] 중립 3D 미리 만들기 실패', e); }
+  }
+
   whenReady(async function () {
-    var regs = [];
-    for (var i = 0; i < hair.length; i++) {
-      try { regs.push(await registerHair(hair[i])); } catch (e) { console.warn('[에이전트 링크] 헤어 받기 실패', hair[i], e); }
-    }
-    if (hair.length && !regs.length) toast(L('헤어스타일을 불러오지 못했어요', "Couldn't load the hairstyle"));
+    var early = cfg.early !== false;
+    // ② 헤어 스펙은 받기만 먼저 시작(기다리지 않음) · 옷 목록도
+    var regsP = (async function () {
+      var out = [];
+      for (var i = 0; i < hair.length; i++) {
+        try { out.push(await registerHair(hair[i])); } catch (e) { console.warn('[에이전트 링크] 헤어 받기 실패', hair[i], e); }
+      }
+      return out;
+    })();
+    if (early && outfits.length && typeof loadShopCatalog === 'function') { try { loadShopCatalog(); } catch (e) {} }
+    var regs = early ? null : await regsP;
 
     // 사진 준비: 이미 있음 → 저장된 사진 → 촬영 안내
     var source = hasShots() ? 'have' : ((await savedPhotos()) && (await loadSaved())) ? 'saved' : 'none';
@@ -218,7 +247,15 @@
       try { await navTo('style'); } catch (e) { console.warn('[에이전트 링크] 사진 분석 실패', e); }
     }
 
-    await matchBodyGender();
+    // ③ 분석 끝 → 중립 3D 를 뒤에서 시작 · ④ 그동안 몸 성별 바꾸기와 헤어 스펙 받기를 마저
+    if (early) {
+      kickNeutral3D();
+      var both = await Promise.all([regsP, matchBodyGender()]);
+      regs = both[0];
+    } else {
+      await matchBodyGender();
+    }
+    if (hair.length && !regs.length) toast(L('헤어스타일을 불러오지 못했어요', "Couldn't load the hairstyle"));
     var hairName = null, hairOk = !regs.length;
     if (regs.length && await applyHair(regs[0])) { hairName = regs[0].styleName; hairOk = true; }
 

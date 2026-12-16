@@ -37,7 +37,7 @@ var AGENT_RESULT = (function () {
     //      검은 머리는 빛을 내며(갈색은 갈색으로) 결의 명암 차가 커지고, 빨강·피부처럼 밝은 색은 거의 그대로.
     //      band = 띠 두께(폭 대비) · stageGray = 띠 밝기 · shadow = 들어 올림 세기(0~0.4)
     profiles: {
-      glasses: { size: 600, square: true, bg: '#000', band: 0.03, stageGray: 0.45, shadow: 0, vbps: 1200000 },
+      glasses: { size: 600, w: 400, h: 600, square: true, bg: '#000', band: 0.012, stageGray: 0.45, shadow: 0.25, vbps: 1200000 },   // (2026-12-15 배포본) 세로 400×600 · 띠 0.012 · 들어 올림 0.25
       tv:      { maxH: 1080, vbps: 3000000 },
       chat:    { maxH: 960 }
     },
@@ -94,8 +94,8 @@ var AGENT_RESULT = (function () {
   function makeStage(m, P) {
     var src = m.renderer.domElement;
     var w, h, dx = 0, dy = 0, dw, dh;
-    if (P.square) {                            // 정사각형 안에 화면 전체를 맞춰 넣음(잘라내지 않음 — 남는 곳은 검정 = 안경에서 투명)
-      w = h = P.size;
+    if (P.square) {                            // 정해진 틀(w×h, 없으면 size 정사각형) 안에 화면 전체를 맞춰 넣음(잘라내지 않음 — 남는 곳은 검정 = 안경에서 투명)
+      w = P.w || P.size; h = P.h || P.size;    // (2026-12-15 배포본) 글래스 모드(66)가 extra 로 w·h 를 넘김
       var k = Math.min(w / src.width, h / src.height);
       dw = Math.round(src.width * k); dh = Math.round(src.height * k); dx = (w - dw) >> 1; dy = (h - dh) >> 1;
     } else {
@@ -237,6 +237,26 @@ var AGENT_RESULT = (function () {
   }
 
   /* ── 한 번에: 묻기 → 그리기 → 올리기 ───────────────────────────────── */
+  /* (2026-12-15) 각도별 그림 — DAT 글래스용(영상 없이 그림만, 폰 밖으로 안 나감). capture 와 같은 화면 처리(배경·띠·밝기)를 씀.
+     AGENT_RESULT.frames('glasses',[0,Math.PI/4,Math.PI/2,Math.PI]) → {w,h,blobs:[JPEG…]} */
+  /* (2026-12-15) 글래스 모드(66)용 — 같은 화면 처리로 계속 그릴 수 있는 캔버스. extra 로 크기 등 덮어씀 */
+  R.maker = function (dt, extra) {
+    var m = m3(); if (!m) return null;
+    return makeStage(m, Object.assign(profileFor(dt || 'glasses'), extra || {}));
+  };
+  R.frames = async function (dt, angles) {
+    var m = m3(); if (!m) return null;
+    var r0 = m.headGroup.rotation.y, out = [], mk;
+    try {
+      mk = makeStage(m, profileFor(dt || 'glasses'));
+      angles = angles && angles.length ? angles : [0];
+      for (var i = 0; i < angles.length; i++) { mk.draw(angles[i]); out.push(await toJpeg(mk.cv)); }
+    } finally {
+      try { m.headGroup.rotation.y = r0; if (typeof GPU_DIET !== 'undefined' && GPU_DIET.markDirty) GPU_DIET.markDirty(); } catch (e) {}
+    }
+    return { w: mk.w, h: mk.h, blobs: out };
+  };
+
   R.capture = async function (job) {
     if (!R.on || !job || !/^tj_[a-f0-9]{32}$/.test(job.id || '') || !/^[a-f0-9]{32}$/.test(job.mt || '')) return null;
     var m = m3();
