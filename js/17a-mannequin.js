@@ -4785,7 +4785,9 @@ function applyStyleSpecAndRender(id, _retried) {
          버튼이 없어졌기 때문이기도 하지만, 이제 이 경로는 미용사가 누르는 게
          아니라 조정 화면에 들어오면 <b>저절로</b> 도는 자리라서 그렇다 —
          아무 표시가 없으면 몇 초 동안 "왜 스타일이 안 걸렸지"로 읽힌다. */
-  if (!state.hair3Dneutral) {
+  /* (2026-12-16 diet) 접근자(state.hair3Dneutral)를 읽으면 마네킹을 한 벌 심는다 — 바로 뒤 공통 기본값(lenPct)이 그걸 무효화해
+     applyStyleSpec에서 또 심었다. 있는지는 원본 칸으로 먼저 본다(값이 같으니 동작은 그대로, 헛 마네킹 한 벌만 빠짐) */
+  if (!state._hair3Dneutral && !state.hair3Dneutral) {
     if (_retried || typeof buildNeutralHair3D !== "function") return console.warn("[스타일스펙] 3D 모델을 못 만들었다 — 촬영/세그멘테이션부터 확인할 것"), null;
     const v1481 = document.getElementById("adjustStyleTag");
     if (v1481) v1481.textContent = "3D 준비 중…";
