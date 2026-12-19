@@ -79,7 +79,14 @@ var LIFT_DEPTH = (function () {
        디버그 1415·1452(펌): 아래 띠(y −0.3~0) 점 11%가 정면·뒤 둘 다 머리 밖(옷·어깨 위) · 그중 83%가 가닥 끝 30% · |x| 12.5cm
        = 옆 사진(±36~40°)에서 뒤쪽 볼륨으로 보인 가닥 끝이 엉뚱한 깊이에 놓임. 머리가 거기 있었다면 앞이든 뒤든 한쪽엔 보였어야 함.
        예전 규칙들은 놓침: 살 규칙은 턱(lowY) 아래에서 꺼지고 · 턱 아래 규칙은 옆 사진 하나라도 머리로 보면 남김. 끄기 LIFT_DEPTH.oppose=false */
-    oppose: true, opposeDot: -0.5
+    oppose: true, opposeDot: -0.5,
+    /* (2026-12-19) 다수결 — 사용자: "양쪽 옆사진에서 떨어져 있는 걸로 봤을 거란 말야.. 영역 안인지 밖인지 판단할 때 다수결로"
+       포니테일과 뒤통수 사이 좁은 틈(옆 사진에서 배경)이 남던 것: bg 판정이 둘레 1cm 전부 배경이어야 해서 틈이 1~2cm면 늘 '모름'.
+       점마다 그 점이 사진 안에 드는 사진들이 표를 냄 — 빈 표: 그 자리가 머리 아님(둘레 voteMarginCm) + 두개골 밖 ·
+       찬 표: 그 점 쪽을 향한(faceMin) 사진이 머리로 봄. 빈 표가 voteMin 이상이고 찬 표보다 많으면 빈 공간.
+       (머리 픽셀은 앞에 다른 머리가 가려도 머리라 '있다'의 증거가 약하고, 배경은 '없다'의 확실한 증거 — 그래서 찬 표는 향한 사진만 셈)
+       끄기 LIFT_DEPTH.vote=false */
+    vote: true, voteMarginCm: 0.4, voteMin: 2
   }, W.LIFT_DEPTH || {});
   D.stats = null;
 
@@ -466,19 +473,27 @@ var LIFT_DEPTH = (function () {
     var lowOK = axSure('left') && axSure('right');
     st.lowSkipped = !lowOK;
     var carved = D.carved = [];
-    var q = [0, 0], yLow = lowOK ? D.lowY * E.b : -1e9, cutS = 0, dropS = 0, cutP = 0, why = { bg: 0, low: 0, skin: 0, oppose: 0 }, per = {};
+    var q = [0, 0], yLow = lowOK ? D.lowY * E.b : -1e9, cutS = 0, dropS = 0, cutP = 0, why = { bg: 0, low: 0, skin: 0, oppose: 0, vote: 0 }, per = {};
+    var vR = {}; cams.forEach(function (c) { vR[c.angle] = Math.max(0.5, (D.voteMarginCm || 0.4) / (c.s * cmU)); });   // 여유를 사진 px로
+    var voteEmpty = function (c, ix, iy) {   // 그 자리(둘레 여유)가 머리 아님 — 사진 밖이면 모름
+      if (ix < 0 || iy < 0 || ix >= c.iw || iy >= c.ih) return false;
+      var r = vR[c.angle];
+      return !(c.smp.at(ix, iy) > 0 || c.smp.at(ix - r, iy) > 0 || c.smp.at(ix + r, iy) > 0 || c.smp.at(ix, iy - r) > 0 || c.smp.at(ix, iy + r) > 0);
+    };
     for (var si = 0; si < strands.length; si++) {
       var s = strands[si], P = s && s.pts; if (!P || P.length < 2) continue;
       var ai = byName[s.srcAngle], cutAt = -1, reason = '', run = 0, runStart = -1, runWhy = '', runV = '';
       for (var j = 1; j < P.length && cutAt < 0; j++) {
         var p = P[j], wy = p.y - CY, low = wy < yLow, inImg = 0, faceV = 0, hairV = 0, bgV = '', emptyV = 0, nhList = D.oppose ? [] : null;
         var nx = p.x / (E.a * E.a), ny = wy / (E.b * E.b), nz = p.z / (E.c * E.c), nl = Math.hypot(nx, ny, nz) || 1;
+        var outSkull = (p.x * p.x) / (E.a * E.a) + (wy * wy) / (E.b * E.b) + (p.z * p.z) / (E.c * E.c) >= 1.02, vEmpty = 0;
         for (var ci = 0; ci < cams.length; ci++) {
           if (ci === ai) continue;
           var c = cams[ci];
           proj(c, c.R, p.x, wy, p.z, yTop, CY, q);
           if (q[0] < 0 || q[1] < 0 || q[0] >= c.iw || q[1] >= c.ih) continue;
           inImg++;
+          if (D.vote && outSkull && voteEmpty(c, q[0], q[1])) vEmpty++;
           if (nhList && notHairAt(c, q[0], q[1])) nhList.push(c);
           var em = emptyAt(c, p.x, wy, p.z, q[0], q[1], nx, ny, nz, nl, E, D.lowY * E.b);
           if (em) { emptyV++; if (em === 'bg') bgV = bgV || c.angle; continue; }
@@ -486,6 +501,7 @@ var LIFT_DEPTH = (function () {
         }
         /* 투표: 비었다는 표가 머리라는 표 이상이면 빈 공간 */
         var bad = (emptyV > 0 && emptyV >= hairV) ? (bgV ? 'bg' : 'skin') : (low && faceV > 0 && hairV === 0 ? 'low' : '');
+        if (!bad && D.vote && vEmpty >= (D.voteMin || 2) && vEmpty > hairV) bad = 'vote';
         if (!bad && nhList && nhList.length >= 2) {
           for (var a1 = 0; a1 < nhList.length && !bad; a1++) for (var a2 = a1 + 1; a2 < nhList.length; a2++) {
             var A1 = nhList[a1], A2 = nhList[a2];
@@ -501,7 +517,7 @@ var LIFT_DEPTH = (function () {
       if (cutAt < D.minKeepPts) { strands[si] = null; dropS++; } else { s.pts = P.slice(0, cutAt); cutS++; }
     }
     if (dropS) { var k = 0; for (var i = 0; i < strands.length; i++) if (strands[i]) strands[k++] = strands[i]; strands.length = k; }
-    st.carve = { cut: cutS, drop: dropS, pts: cutP, bg: why.bg, low: why.low, skin: why.skin, oppose: why.oppose, per: per };
+    st.carve = { cut: cutS, drop: dropS, pts: cutP, bg: why.bg, low: why.low, skin: why.skin, oppose: why.oppose, vote: why.vote, per: per };
   }
 
   D.apply = function (strands, probe, yTop, CY, viewCal) { try { return apply(strands, probe, yTop, CY, viewCal); } catch (e) { FALLBACK.err('54 깊이 맞춤(LIFT_DEPTH) → 깊이 안 맞춘 lift0 그대로', e); return strands; } };
@@ -520,7 +536,7 @@ var LIFT_DEPTH = (function () {
     if (s.uniq) L.push('  유일한 자리만 특징으로 — 가르마 ' + s.uniq.P + '/' + (s.uniq.P + s.uniq.notP) + ' · 컬 덩어리 ' + s.uniq.C + '/' + (s.uniq.C + s.uniq.notC) + ' · 같은 가닥 ' + s.uniq.S + '/' + (s.uniq.S + s.uniq.notS) + ' (맞는 깊이가 여러 곳이면 버림 · 짝짓기는 각도 차 ' + D.minBaseDeg + '° 넘는 사진끼리) · 특징 없어 안 옮긴 점 ' + (s.noFeat || 0) + ' · 애매해서(차 < ' + D.marginMin + ') ' + (s.amb || 0) + ' · 표 낸 점 ' + (s.votePts || 0));
     L.push('  세그멘테이션으로 뺀 깊이 후보 ' + (s.emptyK || 0) + '(배경·살 보임) · 바깥 ' + D.outCm + 'cm 넘어 뺀 후보 ' + (s.outK || 0) + ' · 가닥마다 이동량 하나(가중 중앙값) · 뒤로 ' + D.maxMoveCm + 'cm 상한 걸린 가닥 ' + (s.capped || 0));
     if (s.before) L.push('  검증(원본 대조 방식 · 다른 사진 머리 영역 밖 %) — ' + Object.keys(s.before).map(function (k) { return k + ' ' + s.before[k].toFixed(1) + '→' + s.after[k].toFixed(1); }).join(' · ') + ' · 더 나가서 되돌린 가닥 ' + (s.reverted || 0) + ' (끄기 LIFT_DEPTH.validate=false)');
-    if (s.carve) L.push('  ⑥ 경계(visual hull)로 깎기 — 자른 가닥 ' + s.carve.cut + ' · 통째로 뺀 가닥 ' + s.carve.drop + ' · 지운 점 ' + s.carve.pts + ' · 이유: 다른 사진에서 배경 ' + s.carve.bg + '(' + Object.keys(s.carve.per).map(function (k) { return k + ' ' + s.carve.per[k]; }).join(' · ') + ') / 살이 보이는 자리 앞(얼굴·귀) ' + s.carve.skin + ' / 마주 보는 두 사진 모두 머리 아님 ' + (D.oppose ? s.carve.oppose : '꺼짐') + ' / 턱 아래인데 어느 사진도 머리로 안 봄 ' + (s.lowSkipped ? '꺼둠(옆 사진 각도가 불확실 — [축·각도] 뚜렷하지 않음)' : s.carve.low) + ' · ' + (s.carveMs || 0) + 'ms (끄기 LIFT_DEPTH.carve=false · 턱 아래 규칙만 LIFT_DEPTH.lowY=-9)');
+    if (s.carve) L.push('  ⑥ 경계(visual hull)로 깎기 — 자른 가닥 ' + s.carve.cut + ' · 통째로 뺀 가닥 ' + s.carve.drop + ' · 지운 점 ' + s.carve.pts + ' · 이유: 다른 사진에서 배경 ' + s.carve.bg + '(' + Object.keys(s.carve.per).map(function (k) { return k + ' ' + s.carve.per[k]; }).join(' · ') + ') / 살이 보이는 자리 앞(얼굴·귀) ' + s.carve.skin + ' / 마주 보는 두 사진 모두 머리 아님 ' + (D.oppose ? s.carve.oppose : '꺼짐') + ' / 다수결 빈 공간 ' + (D.vote ? (s.carve.vote || 0) + '(여유 ' + D.voteMarginCm + 'cm · ' + D.voteMin + '표 이상 · 끄기 LIFT_DEPTH.vote=false)' : '꺼짐') + ' / 턱 아래인데 어느 사진도 머리로 안 봄 ' + (s.lowSkipped ? '꺼둠(옆 사진 각도가 불확실 — [축·각도] 뚜렷하지 않음)' : s.carve.low) + ' · ' + (s.carveMs || 0) + 'ms (끄기 LIFT_DEPTH.carve=false · 턱 아래 규칙만 LIFT_DEPTH.lowY=-9)');
     return L;
   };
   console.log(TAG + ' 설치 — ① yaw 맞춤 기본 꺼짐(PnP 그대로) → ② 자기 사진 시선 따라 앞뒤로만 옮기며 다른 사진의 머리 영역·결·같은 가닥에 맞춤 · 끄기 LIFT_DEPTH.on=false');
