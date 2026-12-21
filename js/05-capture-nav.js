@@ -680,6 +680,21 @@ var SHOT360 = (function () {
     var pick = pickFrames(set);
     try { Object.defineProperty(set, '_pick', { value: pick, writable: true, configurable: true, enumerable: false }); } catch (e) { set._pick = pick; }
     var miss = Object.keys(pick).filter(function (k) { return !pick[k]; });
+    /* (2026-12-21) 영상 시험 모드 — 사용자: "앱 구조를 이 영상을 테스트해보게 만들어" · 외부 영상(정면·한쪽 옆이 없는 200° 영상 등)으로 만든 세트도 끝까지 돌려 보기.
+       빈 칸을 목표 각도(정면 0 · 좌 +sideDeg · 우 −sideDeg · 뒤 180, 진짜 0° 기준)에 가장 가까운 남은 장으로 채움 — 그 칸 각도는 틀린 채로 들어감(결과 해석 주의).
+       켜기 주소에 ?test360=1 또는 SHOT360.allowMissing=true · 평소에는 꺼짐(예전대로 다시 찍어 달라고 함) */
+    if (miss.length && (Q.allowMissing || /[?&]test360=1\b/.test(location.search))) {
+      var tgt = { front: 0, left: Q.sideDeg, right: -Q.sideDeg, back: 180 }, z = typeof pick.zero === 'number' ? pick.zero : 0, filled = [];
+      miss.forEach(function (k) {
+        if (!(k in tgt)) return;
+        var used = ['front', 'left', 'right', 'back'].map(function (a) { return pick[a]; }), best = null, bd = 1e9;
+        set.frames.forEach(function (f) { if (!f || used.indexOf(f) >= 0) return; var d = Math.abs(wrap(f.deg - wrap(z + tgt[k]))); if (d < bd) { bd = d; best = f; } });
+        if (best) { pick[k] = best; filled.push(k + '←' + Math.round(wrap(best.deg - z)) + '°(목표에서 ' + Math.round(bd) + '° 벗어남)'); }
+      });
+      console.warn(TAG + ' [영상 시험 모드] 빈 칸 채움 — ' + filled.join(' · ') + ' · 이 칸들의 각도는 틀린 채로 들어갑니다');
+      try { toast('시험 모드: ' + filled.length + '칸을 가까운 프레임으로 채움'); } catch (e) {}
+      miss = Object.keys(pick).filter(function (k) { return !pick[k]; });
+    }
     if (miss.length) { toast('360 세트에 ' + miss.join('·') + ' 각도 사진이 없습니다 — 다시 찍어 주세요'); return Promise.resolve(false); }
     /* (2026-11-10g) 뒤쪽 5장 = ±45°(얼굴로 잰 좌·우) 사이를 <b>시간</b>으로 6등분 — 사용자: "180도도 앞에서 센서가 틀려버리면 같이 틀리는 거야.
      *   ±45도에서 나머지 구간의 프레임을 시간을 넣어서 6등분하면 점 5개가 나오잖아 … 그렇게 나머지 5개를 찾으라고" · "시간과 프레임간격 동시에 반영해서"
