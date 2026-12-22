@@ -469,11 +469,12 @@ var SHOT360 = (function () {
        끄기 SHOT360.loop=false · 자이로 끄기 SHOT360.gyro=false · 진단 state.shots360.loop */
     loop: true, gyro: true, stripDeg: 10, loopScaleMin: 0.8, loopScaleMax: 1.25,
     /* (2026-12-22 pc360) PC용 세트 — 사용자: "핸드폰에서 촬영하니까 미리 처리해두기 좋은 것들 … 처리하고 pc에서 작업할수 있도록"
-       켜면(주소 ?pc360=1 또는 SHOT360.pc=true) 띠 프레임을 pcStripDeg°마다(돈 양 기준) 긴 변 pcSide px 원본에 가깝게 따로 저장하고,
-       프레임마다 그 순간의 폰 방향(deviceorientation alpha·beta·gamma + 화면 회전) · 방위 누적 · 자이로 회전량 · 선명도 · 시각을 붙임.
-       앱 분석용 세트(applySet이 쓸 각도 근처만 남기고 거름)와 별개로, 거르기 전에 전부를 'pc' 세트로 저장 → [PC용 내보내기](.json).
-       PC 도구(stage1/read_pc.py)가 이걸 읽어 카메라 풀기 → 겉껍질로 감. 평소에는 꺼짐(예전 그대로) */
-    pc: false, pcStripDeg: 5, pcSide: 2560, pcJpeg: 0.92,
+       켜면(주소 ?pc360=1 또는 SHOT360.pc=true) [시작]부터 [끝내기]까지 카메라 영상을 그대로 녹화(MediaRecorder — 폰 하드웨어 인코더, 앱 화면 부담 거의 없음)하고,
+       pcStripDeg° 돌 때마다 "녹화 몇 ms 시점에 폰 방향(deviceorientation alpha·beta·gamma + 화면 회전) · 방위 누적 · 자이로 회전량"만 숫자로 적음.
+       (12-22 pc360c) 사용자: "실제 촬영해보니까 끝내기가 안된다 … 아예 반응이 없어" — 예전엔 5°마다 2560px 프레임을 떠서 압축 → 화면 처리를 다 잡아먹어 터치가 안 먹힘.
+       이제 촬영 중엔 프레임을 하나도 안 뜸 · 프레임 추출은 PC(read_pc.py · ffmpeg)가 그 시점들로 영상에서 뽑음.
+       [끝내기] 후 [PC용 영상] · [PC용 정보] 두 파일을 받아 같은 폴더에 두고 PC 도구로. 평소에는 꺼짐(예전 그대로) */
+    pc: false, pcStripDeg: 5, pcBitrate: 30000000,
     /* (11-16 loop2) ±45°도 얼굴로 잼 — 사용자: "+-45도는 얼굴로 재야지. 1차 센서각도 체크도 될거고"
        촬영 중 센서 |각도| sideSeekLo~Hi를 지나는 동안 얼굴 yaw가 ±45°에 가장 가까운 장을 바퀴·방향마다 둠.
        [끝내기] 때 0°(출발)·±45°·360°(돌아옴) 얼굴 각도를 기준점으로 회전량→각도를 <b>구간마다</b> 맞춤(구간 안은 돈 양 비례).
@@ -791,35 +792,23 @@ var SHOT360 = (function () {
     });
   }
   /* (2026-12-22 pc360) PC용 내보내기 — 파일 이름 pc360-날짜.json */
-  function blobUrl(b) { return new Promise(function (res) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = function () { res(null); }; r.readAsDataURL(b); }); }
   function setPcBtn() { try { var b = document.getElementById('pc360Btn'); if (b) b.textContent = pcBusy ? 'PC용 ' + pcBusy : b.dataset.label; } catch (e) {} }
-  Q.exportPc = function (set) {
-    var go = function (st) {
-      if (!st || !st.frames || !st.frames.length) { toast('PC용 세트가 없습니다 — 주소에 ?pc360=1 을 붙이고 360 촬영'); return; }
-      if (pcBusy) { toast('PC용 ' + pcBusy + ' — 잠시만요'); return; }
-      var out = Object.assign({}, st), fr = [], i = 0, n = st.frames.length;
-      var step = function () {
-        if (i >= n) {
-          out.frames = fr; pcBusy = ''; setPcBtn();
-          try {
-            var blob = new Blob([JSON.stringify(out)], { type: 'application/json' }), a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'pc360-' + new Date(st.at || Date.now()).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.json';
-            document.body.appendChild(a); a.click();
-            setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
-            toast('PC용 ' + n + '장 내보냄 (' + (blob.size / 1048576).toFixed(0) + 'MB)');
-          } catch (e) { console.warn(TAG + ' PC용 내보내기 실패', e); toast('PC용 내보내기 실패'); }
-          return;
-        }
-        var f = st.frames[i]; pcBusy = '파일 만드는 중 ' + (i + 1) + '/' + n; setPcBtn();
-        var p = f.blob ? blobUrl(f.blob) : Promise.resolve(f.url || null);
-        p.then(function (u) { var o = Object.assign({}, f); delete o.blob; o.url = u; if (u) fr.push(o); i++; setTimeout(step, 0); });
-      };
-      toast('PC용 파일 만드는 중…'); step();
-    };
-    if (set || Q.pcSet) return go(set || Q.pcSet);
-    Q.loadPc().then(go);
+  function pcBase(st) { return 'pc360-' + new Date(st.at || Date.now()).toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+  function dl(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(a.href); } catch (e) {} }, 10000);
+  }
+  function pcExt(st) { return /mp4/.test(st.mime || '') ? '.mp4' : '.webm'; }
+  Q.exportPcVideo = function (st) {
+    st = st || Q.pcSet; if (!st || !st.video) { toast(pcBusy ? 'PC용 ' + pcBusy + ' — 잠시만요' : 'PC용 영상이 없습니다'); return; }
+    dl(st.video, pcBase(st) + pcExt(st)); toast('PC용 영상 ' + (st.videoMB || '') + 'MB 받는 중');
   };
+  Q.exportPcInfo = function (st) {
+    st = st || Q.pcSet; if (!st || !st.samples) { toast(pcBusy ? 'PC용 ' + pcBusy + ' — 잠시만요' : 'PC용 정보가 없습니다'); return; }
+    var o = Object.assign({}, st); delete o.video; o.videoFile = pcBase(st) + pcExt(st);
+    dl(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }), pcBase(st) + '.json'); toast('PC용 정보 받는 중');
+  };
+  Q.exportPc = function (st) { Q.exportPcVideo(st); setTimeout(function () { Q.exportPcInfo(st); }, 1500); };
   Q.exportSet = function (set) {
     set = set || (typeof state !== 'undefined' && state.shots360);
     if (!set) { toast('내보낼 360 세트가 없습니다'); return; }
@@ -847,7 +836,7 @@ var SHOT360 = (function () {
   /* ── 촬영 화면(전체 화면 덮개) ────────────────────────────────────────── */
   var guideEl = null, guideKind = '';
   var ov = null, vid = null, stream = null, ring = null, info = null, btnStart = null, btnDone = null, btnManual = null, btnFlip = null, needle = null;
-  var pcStrip = [], pcLastH = null, pcPend = 0, pcBusy = '';   // (2026-12-22 pc360)
+  var pcStrip = [], pcLastH = null, pcBusy = '';   // (2026-12-22 pc360)
   var running = false, raf = null, sensorOk = false, lastEvt = null, h0 = null, cur = 0, lastDeg = null, lastT = 0, speed = 0;
   var bst = null, burstLog = [], burstPend = [];   // (2026-11-08) 연속 프레임 평균 진행 중인 칸
   var hdJobs = [], hdTimer = null, hdLog = [];       // (2026-11-16 hd) 머리 조각 쌓기 — 밀린 일 · 끊어 돌리는 타이머 · 진단
@@ -966,15 +955,32 @@ var SHOT360 = (function () {
     grab.getContext('2d').drawImage(vid, 0, 0, grab.width, grab.height);      // 후면 카메라 — 좌우를 뒤집지 않음
     return grab;
   }
-  /* (2026-12-22 pc360) PC용 큰 프레임 · 폰 방향 */
-  var pcGrab = null;
-  function grabPc() {
-    var vw = vid.videoWidth, vh = vid.videoHeight; if (!vw || !vh) return null;
-    var k = Math.min(1, (Q.pcSide || 99999) / Math.max(vw, vh));
-    if (!pcGrab) pcGrab = document.createElement('canvas');
-    pcGrab.width = Math.round(vw * k); pcGrab.height = Math.round(vh * k);
-    pcGrab.getContext('2d').drawImage(vid, 0, 0, pcGrab.width, pcGrab.height);
-    return pcGrab;
+  /* (12-22 pc360c) PC용 녹화 — 촬영 중 프레임을 뜨지 않음 */
+  var pcRec = null, pcChunks = [], pcRecT0 = 0, pcMime = '';
+  function pcRecDiscard() { if (!pcRec) return; try { pcRec.ondataavailable = null; pcRec.onstop = null; if (pcRec.state !== 'inactive') pcRec.stop(); } catch (e) {} pcRec = null; pcChunks = []; }
+  function pcRecStart() {
+    pcRecDiscard();
+    if (!pcOn()) return false;
+    if (!stream || typeof MediaRecorder === 'undefined') { console.warn(TAG + ' [PC용] 이 브라우저는 영상 녹화(MediaRecorder)가 안 됨'); toast('이 브라우저는 PC용 녹화가 안 됩니다'); return false; }
+    var types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    pcMime = ''; for (var i = 0; i < types.length; i++) { try { if (MediaRecorder.isTypeSupported(types[i])) { pcMime = types[i]; break; } } catch (e) {} }
+    try {
+      pcChunks = [];
+      pcRec = new MediaRecorder(stream, pcMime ? { mimeType: pcMime, videoBitsPerSecond: Q.pcBitrate } : { videoBitsPerSecond: Q.pcBitrate });
+      pcRec.ondataavailable = function (e) { if (e.data && e.data.size) pcChunks.push(e.data); };
+      pcRec.onstart = function () { pcRecT0 = Date.now(); };
+      pcRecT0 = Date.now(); pcRec.start(1000);
+      console.log(TAG + ' [PC용] 녹화 시작 ' + (pcRec.mimeType || pcMime || '기본') + ' · ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') + ' · ' + (Q.pcBitrate / 1e6) + 'Mbps');
+      return true;
+    } catch (e) { console.warn(TAG + ' [PC용] 녹화 시작 실패', e); pcRec = null; return false; }
+  }
+  function pcRecStop(cb) {
+    if (!pcRec) return cb(null);
+    var r = pcRec, chunks = pcChunks; pcRec = null; pcChunks = [];
+    var done = false, fin = function () { if (done) return; done = true; cb(chunks.length ? new Blob(chunks, { type: r.mimeType || pcMime || 'video/webm' }) : null); };
+    r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = fin; setTimeout(fin, 8000);
+    try { if (r.state !== 'inactive') r.stop(); else fin(); } catch (e) { fin(); }
   }
   function oriNow() {
     var e = lastEvt; if (!e || e.alpha == null) return null;
@@ -1360,17 +1366,9 @@ var SHOT360 = (function () {
         cur = wrap(h - h0);
         if (hPrev != null) hAcc += wrap(h - hPrev); hPrev = h;            // (11-16 loop) 접지 않은 방위 누적
         if (!rLog.length || t - rLog[rLog.length - 1].t > 50) rLog.push({ t: t, h: hAcc, g: gAcc });
-        if (pcOn() && (pcLastH == null || Math.abs(hAcc - pcLastH) >= (Q.pcStripDeg || 5))) {   // (2026-12-22 pc360) PC용 — 돈 양마다 큰 프레임 + 폰 방향
-          var cP = grabPc();
-          if (cP) try {
-            var shp = sharpness();
-            /* (12-22 pc360b) 사용자: "촬영종료후에 인코딩작업하고, 필요하면 인코딩중이라는 안내" — 촬영 중엔 화면 뜨기만, JPEG 압축은 브라우저 비동기(toBlob · 그리기 흐름 안 막음)
-               원본 픽셀을 모아 두었다가 끝나고 한꺼번에 압축하면 2560px 한 장 ≈15MB × 70장 = 1GB 넘어 폰이 못 버팀 → 압축만 뒤로 미룸 · 끝난 뒤 남은 압축을 기다리며 진행 표시 */
-            var pe = { blob: null, w: cP.width, h: cP.height, raw: cur, hA: +hAcc.toFixed(2), gA: +gAcc.toFixed(3), ori: oriNow(), sharp: Math.round(shp), time: Date.now(), t: Math.round(t), zoom: Q.cam.zoom || null, speed: Math.round(speed) };
-            pcStrip.push(pe);
-            (function (e0) { pcPend++; cP.toBlob(function (b) { e0.blob = b; pcPend--; }, 'image/jpeg', Q.pcJpeg || 0.92); })(pe);
-            pcLastH = hAcc;
-          } catch (e) {}
+        if (pcRec && (pcLastH == null || Math.abs(hAcc - pcLastH) >= (Q.pcStripDeg || 5))) {   // (12-22 pc360c) PC용 — 돈 양마다 "녹화 시점 + 폰 방향"만(프레임은 PC가 영상에서 뽑음)
+          pcStrip.push({ tw: Date.now() - pcRecT0, raw: cur, hA: +hAcc.toFixed(2), gA: +gAcc.toFixed(3), ori: oriNow(), time: Date.now(), speed: Math.round(speed) });
+          pcLastH = hAcc;
         }
         if (Q.loop && Q.stripDeg > 0 && !bst && (stripLastH == null || Math.abs(hAcc - stripLastH) >= Q.stripDeg)) {   // 띠 프레임 — 돈 양마다
           var cS = grabFrame();
@@ -1404,9 +1402,10 @@ var SHOT360 = (function () {
   }
   function start() {
     var go = function () {
-      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; pcStrip = []; pcLastH = null; pcPend = 0; fronts = {}; sides = {}; lastSideAt = 0;
+      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; pcStrip = []; pcLastH = null; fronts = {}; sides = {}; lastSideAt = 0;
       T = targets(); got = {}; tries = {}; bst = null; burstPend = []; burstLog = []; if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; } hdJobs = []; hdLog = []; h0 = null; cur = 0; lastDeg = null; speed = 0; signVote = 0; signN = 0; userFlip = false; frontBest = null; lastSeekAt = 0; seekN = 0;
       running = true;
+      pcRecStart();                                                          // (12-22 pc360c) PC 모드면 녹화
       btnStart.textContent = '끝내기';                                    // (2026-10-25) 사용자: "start누르면 그 자리가 finish로 바뀌면서 다시 누르면 정지 · restart는 Done자리에"
       if (btnDone) { btnDone.textContent = '다시 시작'; btnDone.style.display = ''; }
       W.addEventListener('deviceorientation', onOri, true);
@@ -1431,7 +1430,10 @@ var SHOT360 = (function () {
   function finish() {
     burstFlush();                   // (2026-11-08) 뒤에서 평균 중인 칸 마무리
     var keys = Object.keys(got);
-    if (keys.length < 4) { toast('사진이 모자랍니다 — 정면·양옆·뒤가 다 찍혀야 해요'); return; }
+    if (keys.length < 4) {
+      if (pcOn() && pcRec) { pcFinish(appSign(), null, null, null); close(); toast('앱용 4장은 모자라지만 PC용은 저장합니다'); return; }   // (12-22 pc360c)
+      toast('사진이 모자랍니다 — 정면·양옆·뒤가 다 찍혀야 해요'); return;
+    }
     var s = appSign(), frames = keys.map(function (k) { var f = got[k], o = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA }; if (f.noise) o.noise = f.noise; if (f.burst) o.burst = f.burst; return o; });   // (2026-11-24 noise) 잡음 지도도 세트에
     var fz = null, loop = null;
     var pcLin = null;   // (2026-12-22 pc360) 회전량 → 진짜 각도 식(한 바퀴 맞춤이 됐을 때)
@@ -1504,34 +1506,7 @@ var SHOT360 = (function () {
         (noNz.length ? ' · ⚠ 얼굴로 고른 ' + noNz.join('·') + ' 장은 겹치기가 안 끝나 평균·잡음 지도 없음(SHOT360.faceBurst)' : '') + ' (끄기 SHOT360.noise=false)');
     } catch (e) {}
     var set = { version: 1, at: Date.now(), cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, widest: Q.widest === true, hd: hdN, hdStacked: hdSr }, stepDeg: Q.stepDeg, sign: s, signAuto: !Q.sign && !userFlip && signN >= 2, sensor: sensorOk, frames: frames, frontSeek: fz, loop: loop };
-    /* (2026-12-22 pc360) PC용 세트 — 거르기 전 전부 + 프레임마다 각도·폰 방향 · 얼굴 잰 장(정면·±45°)은 시각으로 함께 */
-    if (pcOn() && pcStrip.length) try {
-      var pcSrc = pcStrip;   // 압축 결과(blob)는 이 원본 항목에 나중에 붙음 — 복사본(pf)에 옮겨 담음
-      var pf = pcStrip.map(function (o, i) {
-        var deg = pcLin ? wrap(pcLin.A0 + pcLin.scale * pcLin.s * ((pcLin.kG ? o.gA * pcLin.kG : o.hA) - pcLin.R0)) : wrap(s * o.raw - (fz ? fz.zero : 0));
-        return Object.assign({ i: i, deg: +deg.toFixed(2) }, o);
-      });
-      var faces = [];
-      Object.keys(fronts).forEach(function (k3) { var o = fronts[k3]; if (o && typeof o.yaw === 'number') faces.push({ kind: 'front', time: o.time, yaw: +o.yaw.toFixed(1), pitch: +(o.pitch || 0).toFixed(1) }); });
-      Object.keys(sides).forEach(function (k3) { var o = sides[k3]; if (o && typeof o.yaw === 'number') faces.push({ kind: 'side' + k3, time: o.time, yaw: +o.yaw.toFixed(1), pitch: +(o.pitch || 0).toFixed(1) }); });
-      if (frontBest && typeof frontBest.yaw === 'number') faces.push({ kind: 'frontBest', time: frontBest.time, yaw: +frontBest.yaw.toFixed(1), pitch: +(frontBest.pitch || 0).toFixed(1) });
-      var track = null; try { var tr0 = stream && stream.getVideoTracks()[0]; if (tr0 && tr0.getSettings) { track = Object.assign({}, tr0.getSettings()); delete track.deviceId; delete track.groupId; } } catch (e) {}
-      var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
-      var pcSet = { kind: 'pc360', version: 1, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
-        sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, side: Q.pcSide, faces: faces, frames: pf };
-      Q.pcSet = null; pcBusy = '준비 중 0/' + pf.length; refreshRow();
-      var t0w = now(), waitEnc = function () {
-        pf.forEach(function (f, k) { if (!f.blob && pcSrc[k] && pcSrc[k].blob) f.blob = pcSrc[k].blob; });
-        var done = pf.filter(function (f) { return f.blob; }).length;
-        pcBusy = '준비 중 ' + done + '/' + pf.length; setPcBtn();
-        if (done < pf.length && now() - t0w < 60000) return setTimeout(waitEnc, 150);
-        pf = pf.filter(function (f) { return f.blob; }); pcSet.frames = pf;
-        Q.pcSet = pcSet; pcBusy = '';
-        Q.savePc(pcSet).then(function () { console.log(TAG + ' [PC용] ' + pf.length + '장 저장(긴 변 ' + (pf[0] ? Math.max(pf[0].w, pf[0].h) : '-') + 'px · 압축 대기 ' + ((now() - t0w) / 1000).toFixed(1) + '초 · 각도 기준 ' + pcSet.degFrom + ' · 폰 방향 ' + pf.filter(function (f) { return f.ori; }).length + '장) — [PC용 내보내기]'); toast('PC용 ' + pf.length + '장 준비 완료'); refreshRow(); },
-          function (e) { console.warn(TAG + ' [PC용] 저장 실패 — 이 화면에서 바로 [PC용 내보내기]는 됨(새로고침하면 사라짐)', e); toast('PC용 저장 실패 — 지금 바로 내보내기 하세요'); refreshRow(); });
-      };
-      waitEnc();
-    } catch (e) { console.warn(TAG + ' [PC용] 세트 만들기 실패', e); }
+    pcFinish(s, pcLin, fz, loop);
     if (loop) console.log(TAG + ' 0°↔360° 맞춤(' + (loop.src === 'gyro' ? '자이로 회전량' : '방위 누적') + ') — 출발 정면 yaw ' + loop.yaw0 + '° · 돌아온 정면 yaw ' + loop.yaw1 + '° · 센서 ' + loop.sensorDeg + '° / 진짜 ' + loop.trueDeg + '° → 표류 ' + loop.drift + '°를 돈 양 비례로 나눔(×' + loop.scale + ') · ' + loop.sec + '초' +
       (loop.speed ? ' · 속도 °/s p10 ' + loop.speed.p10 + ' / 중앙 ' + loop.speed.mid + ' / p90 ' + loop.speed.p90 : '') + ' · 기준점 ' + loop.anchors.join(' → ') + (loop.sideCheck.length ? ' · ±45° 센서 체크: ' + loop.sideCheck.join(' | ') : ' · ±45° 얼굴 못 잼(두 정면만)') + ' · 띠 ' + loop.strip + '장' + (loop.headingVsGyro ? ' · 자이로/방위 ' + loop.headingVsGyro : '') + ' (끄기 SHOT360.loop=false)');
     else if (Q.loop && !(fronts[1] || fronts[-1])) console.log(TAG + ' 0°↔360° 맞추기 안 함 — 한 바퀴 돌아온 정면을 못 찾음(정면까지 돌아와서 [끝내기]) · 예전 방식');
@@ -1540,6 +1515,36 @@ var SHOT360 = (function () {
       ' · 각도 ' + frames.map(function (f) { return Math.round(f.deg); }).join(','));
     close();
     Q.applySet(set).then(function (ok) { if (ok) { Q.saveSet(set).then(refreshRow, refreshRow); try { if (W.PREP_EARLY) W.PREP_EARLY.start('360 촬영'); } catch (e) {} } });   // (2026-10-28) 바로 분석 시작
+  }
+  /* (12-22 pc360c) PC용 세트 = 폰 방향 기록 + 녹화 영상 — [끝내기] 때(close 전에 녹화를 멈춤) */
+  function pcFinish(s, pcLin, fz, loop) {
+    if (!pcOn()) return;
+    try {
+      var t0 = pcRecT0;
+      var pf = pcStrip.map(function (o, i) {
+        var deg = pcLin ? wrap(pcLin.A0 + pcLin.scale * pcLin.s * ((pcLin.kG ? o.gA * pcLin.kG : o.hA) - pcLin.R0)) : wrap(s * o.raw - (fz ? fz.zero : 0));
+        return Object.assign({ i: i, deg: +deg.toFixed(2) }, o);
+      });
+      var faces = [], addF = function (kind, o) { if (o && typeof o.yaw === 'number') faces.push({ kind: kind, tw: o.time - t0, yaw: +o.yaw.toFixed(1), pitch: +(o.pitch || 0).toFixed(1) }); };
+      Object.keys(fronts).forEach(function (k3) { addF('front', fronts[k3]); });
+      Object.keys(sides).forEach(function (k3) { addF('side' + k3, sides[k3]); });
+      addF('frontBest', frontBest);
+      var track = null; try { var tr0 = stream && stream.getVideoTracks()[0]; if (tr0 && tr0.getSettings) { track = Object.assign({}, tr0.getSettings()); delete track.deviceId; delete track.groupId; } } catch (e) {}
+      var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
+      var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
+        sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '' };
+      Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
+      pcRecStop(function (blob) {
+        pcBusy = '';
+        if (!blob) { console.warn(TAG + ' [PC용] 녹화 영상이 없음'); toast('PC용 녹화 영상이 없습니다'); refreshRow(); return; }
+        pcSet.video = blob; pcSet.mime = blob.type; pcSet.videoMB = +(blob.size / 1048576).toFixed(1);
+        Q.pcSet = pcSet;
+        console.log(TAG + ' [PC용] 영상 ' + pcSet.videoMB + 'MB(' + blob.type + ') · 기록 ' + pf.length + '개(' + Q.pcStripDeg + '°마다 · 폰 방향 ' + pf.filter(function (f) { return f.ori; }).length + ') · 각도 기준 ' + pcSet.degFrom + ' — [PC용 영상]·[PC용 정보]');
+        toast('PC용 준비 완료 — 영상 ' + pcSet.videoMB + 'MB');
+        refreshRow();
+        Q.savePc(pcSet).then(function () { refreshRow(); }, function (e) { console.warn(TAG + ' [PC용] 기기에 저장 못 함(용량) — 이 화면에서 바로 받으세요(새로고침하면 사라짐)', e); toast('PC용은 지금 바로 받으세요(저장 공간 부족)'); });
+      });
+    } catch (e) { console.warn(TAG + ' [PC용] 세트 만들기 실패', e); pcRecDiscard(); }
   }
   function stopCam() { try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
 
@@ -1656,6 +1661,7 @@ var SHOT360 = (function () {
   Q._overlayOpen = function () { return !!ov; };   // initCamera(05) 맨 앞에서 확인
   function close() {
     running = false; if (raf) { cancelAnimationFrame(raf); raf = null; }
+    pcRecDiscard();                                                          // (12-22 pc360c) 끝내기는 pcFinish에서 먼저 멈춤 — 여기 남은 건 취소
     W.removeEventListener('deviceorientation', onOri, true);
     W.removeEventListener('devicemotion', onMot, true);
     camSeq++; if (camWatch) { clearTimeout(camWatch); camWatch = null; }
@@ -1742,14 +1748,16 @@ var SHOT360 = (function () {
       if (set && set.frames) rowEl.appendChild(small_btn('저장된 360 세트 불러오기 (' + set.frames.length + ')', function () { Q.applySet(set); }));
       if ((typeof state !== 'undefined' && state.shots360) || (set && set.frames)) rowEl.appendChild(small_btn('내보내기', function () { Q.exportSet((typeof state !== 'undefined' && state.shots360) || set); }));
       rowEl.appendChild(small_btn('가져오기', function () { fileIn.click(); }));
-      if (pcOn()) {
+      if (pcOn()) {   // (12-22 pc360c) [PC용 영상] · [PC용 정보] — 둘 다 받아 같은 폴더에
         var addPc = function (pc) {
           if (!rowEl || (!pc && !pcBusy)) return;
-          var old = document.getElementById('pc360Btn'); if (old) old.remove();
-          var lab = 'PC용 내보내기 (' + (pc && pc.frames ? pc.frames.length : 0) + ')';
-          var b = small_btn(lab, function () { Q.exportPc(Q.pcSet || pc); }); b.id = 'pc360Btn'; b.dataset.label = lab; rowEl.appendChild(b); setPcBtn();
+          ['pc360Btn', 'pc360Info'].forEach(function (id) { var o = document.getElementById(id); if (o) o.remove(); });
+          var lab = 'PC용 영상' + (pc && pc.videoMB ? ' (' + pc.videoMB + 'MB)' : '');
+          var b = small_btn(lab, function () { Q.exportPcVideo(Q.pcSet || pc); }); b.id = 'pc360Btn'; b.dataset.label = lab; rowEl.appendChild(b);
+          var b2 = small_btn('PC용 정보', function () { Q.exportPcInfo(Q.pcSet || pc); }); b2.id = 'pc360Info'; rowEl.appendChild(b2);
+          setPcBtn();
         };
-        if (Q.pcSet || pcBusy) addPc(Q.pcSet); else Q.loadPc().then(function (pc) { if (pc && pc.frames) addPc(pc); });
+        if (Q.pcSet || pcBusy) addPc(Q.pcSet); else Q.loadPc().then(function (pc) { if (pc && pc.samples) addPc(pc); });
       }
     });
   }
