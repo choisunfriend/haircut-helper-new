@@ -474,7 +474,7 @@ var SHOT360 = (function () {
        (12-22 pc360c) 사용자: "실제 촬영해보니까 끝내기가 안된다 … 아예 반응이 없어" — 예전엔 5°마다 2560px 프레임을 떠서 압축 → 화면 처리를 다 잡아먹어 터치가 안 먹힘.
        이제 촬영 중엔 프레임을 하나도 안 뜸 · 프레임 추출은 PC(read_pc.py · ffmpeg)가 그 시점들로 영상에서 뽑음.
        [끝내기] 후 [PC용 영상] · [PC용 정보] 두 파일을 받아 같은 폴더에 두고 PC 도구로. 평소에는 꺼짐(예전 그대로) */
-    pc: false, pcStripDeg: 5, pcBitrate: 30000000,
+    pc: true, pcStripDeg: 5, pcBitrate: 30000000,   // (12-22 pc360d) 기본 켬
     /* (11-16 loop2) ±45°도 얼굴로 잼 — 사용자: "+-45도는 얼굴로 재야지. 1차 센서각도 체크도 될거고"
        촬영 중 센서 |각도| sideSeekLo~Hi를 지나는 동안 얼굴 yaw가 ±45°에 가장 가까운 장을 바퀴·방향마다 둠.
        [끝내기] 때 0°(출발)·±45°·360°(돌아옴) 얼굴 각도를 기준점으로 회전량→각도를 <b>구간마다</b> 맞춤(구간 안은 돈 양 비례).
@@ -501,7 +501,24 @@ var SHOT360 = (function () {
   var DB = 'gyeol-shot360', STORE = 'sets', KEY = 'last';
   function now() { try { return performance.now(); } catch (e) { return Date.now(); } }
   function wrap(d) { d = ((d + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; }
-  function toast(t) { try { if (typeof showToast === 'function') showToast(t); } catch (e) {} }
+  /* (12-22 toast) 사용자: "끝내기 버튼 원래 안먹게 되어 있는거 같아" — 앱 안내(#toast)는 z-index 50, 360 촬영 화면은 9998이라 촬영 중 안내가 전부 가려졌음
+     ("사진이 모자랍니다"도 안 보여 버튼이 반응 없는 것처럼 보임) → 촬영 화면이 열려 있으면 그 위에 띄움 */
+  var ovToastEl = null, ovToastT = null;
+  function toast(t) {
+    try {
+      if (ov && ov.parentNode) {
+        if (!ovToastEl || ovToastEl.parentNode !== ov) {
+          ovToastEl = document.createElement('div');
+          ovToastEl.style.cssText = 'position:absolute;left:50%;bottom:96px;transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:12px;background:rgba(20,16,12,.92);border:1px solid #C98A4B;color:#f3eadf;font:600 14px/1.45 system-ui,sans-serif;text-align:center;z-index:2;pointer-events:none;transition:opacity .2s;opacity:0;';
+          ov.appendChild(ovToastEl);
+        }
+        ovToastEl.textContent = t; ovToastEl.style.opacity = '1';
+        clearTimeout(ovToastT); ovToastT = setTimeout(function () { if (ovToastEl) ovToastEl.style.opacity = '0'; }, 3200);
+        return;
+      }
+      if (typeof showToast === 'function') showToast(t);
+    } catch (e) {}
+  }
 
   /* 목표 각도(센서 기준 raw 각도 — 부호를 뒤집어도 같은 집합) */
   function targets() {
@@ -541,7 +558,8 @@ var SHOT360 = (function () {
   Q.saveSet = function (set) { return idb('readwrite', function (s) { return s.put(set, KEY); }); };
   Q.loadSet = function () { return idb('readonly', function (s) { return s.get(KEY); }).catch(function () { return null; }); };
   /* (2026-12-22 pc360) PC용 세트는 따로('pc' 키) — 앱 세트를 덮지 않음 */
-  function pcOn() { try { return Q.pc === true || /[?&]pc360=1\b/.test(location.search); } catch (e) { return Q.pc === true; } }
+  /* (12-22 pc360d) 사용자: "나중에 동시에 켜는 상황일 수 있으니 아예 그렇게 테스트해보자" — 기본으로 켬(기존 8장 분석과 같이 돎). 끄기: 주소 ?pc360=0 또는 SHOT360.pc=false */
+  function pcOn() { try { if (/[?&]pc360=0\b/.test(location.search)) return false; } catch (e) {} return Q.pc !== false; }
   Q.pcOn = pcOn;
   Q.savePc = function (set) { return idb('readwrite', function (s) { return s.put(set, 'pc'); }); };
   Q.loadPc = function () { return idb('readonly', function (s) { return s.get('pc'); }).catch(function () { return null; }); };
@@ -836,7 +854,7 @@ var SHOT360 = (function () {
   /* ── 촬영 화면(전체 화면 덮개) ────────────────────────────────────────── */
   var guideEl = null, guideKind = '';
   var ov = null, vid = null, stream = null, ring = null, info = null, btnStart = null, btnDone = null, btnManual = null, btnFlip = null, needle = null;
-  var pcStrip = [], pcLastH = null, pcBusy = '';   // (2026-12-22 pc360)
+  var pcStrip = [], pcLastH = null, pcBusy = '', finishArmed = 0;   // (2026-12-22 pc360)
   var running = false, raf = null, sensorOk = false, lastEvt = null, h0 = null, cur = 0, lastDeg = null, lastT = 0, speed = 0;
   var bst = null, burstLog = [], burstPend = [];   // (2026-11-08) 연속 프레임 평균 진행 중인 칸
   var hdJobs = [], hdTimer = null, hdLog = [];       // (2026-11-16 hd) 머리 조각 쌓기 — 밀린 일 · 끊어 돌리는 타이머 · 진단
@@ -1431,9 +1449,21 @@ var SHOT360 = (function () {
     burstFlush();                   // (2026-11-08) 뒤에서 평균 중인 칸 마무리
     var keys = Object.keys(got);
     if (keys.length < 4) {
-      if (pcOn() && pcRec) { pcFinish(appSign(), null, null, null); close(); toast('앱용 4장은 모자라지만 PC용은 저장합니다'); return; }   // (12-22 pc360c)
-      toast('사진이 모자랍니다 — 정면·양옆·뒤가 다 찍혀야 해요'); return;
+      /* (12-22 toast) 예전: 안내만 띄우고(그나마 가려져 안 보임) 끝내지 않음 → 처음 누르면 빠진 칸을 보여 주고, 4초 안에 다시 누르면 그대로 끝냄 */
+      if (!finishArmed || now() - finishArmed > 4000) {
+        finishArmed = now();
+        var miss = T.filter(function (d) { return !got[d]; }).length;
+        toast('찍힌 칸 ' + keys.length + '개 — 앱 분석에는 정면·양옆·뒤 4칸 이상 필요해요(빈 칸 ' + miss + '). 계속 돌거나, 그대로 끝내려면 [끝내기]를 한 번 더');
+        return;
+      }
+      finishArmed = 0;
+      if (pcOn() && pcRec) pcFinish(appSign(), null, null, null);
+      var hadPc = pcOn();
+      close();
+      setTimeout(function () { toast(hadPc ? '끝냄 — 칸이 모자라 앱 분석은 건너뜀 · PC용 녹화는 저장 중' : '끝냄 — 칸이 모자라 저장하지 않았어요'); }, 50);
+      return;
     }
+    finishArmed = 0;
     var s = appSign(), frames = keys.map(function (k) { var f = got[k], o = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA }; if (f.noise) o.noise = f.noise; if (f.burst) o.burst = f.burst; return o; });   // (2026-11-24 noise) 잡음 지도도 세트에
     var fz = null, loop = null;
     var pcLin = null;   // (2026-12-22 pc360) 회전량 → 진짜 각도 식(한 바퀴 맞춤이 됐을 때)
