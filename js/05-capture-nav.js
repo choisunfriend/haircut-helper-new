@@ -985,7 +985,7 @@ var SHOT360 = (function () {
     try {
       pcChunks = [];
       pcRec = new MediaRecorder(stream, pcMime ? { mimeType: pcMime, videoBitsPerSecond: Q.pcBitrate } : { videoBitsPerSecond: Q.pcBitrate });
-      pcRec.ondataavailable = function (e) { if (e.data && e.data.size) pcChunks.push(e.data); };
+      pcRec.ondataavailable = function (e) { if (e.data && e.data.size) { pcChunks.push(e.data); if (PF) { PF.recBytes += e.data.size; PF.recChunks++; } } };
       pcRec.onstart = function () { pcRecT0 = Date.now(); };
       pcRecT0 = Date.now(); pcRec.start(1000);
       console.log(TAG + ' [PC용] 녹화 시작 ' + (pcRec.mimeType || pcMime || '기본') + ' · ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') + ' · ' + (Q.pcBitrate / 1e6) + 'Mbps');
@@ -1269,7 +1269,7 @@ var SHOT360 = (function () {
   }
   function hdKick() {
     if (hdTimer || !hdJobs.length) return;
-    hdTimer = setTimeout(function () { hdTimer = null; var t0 = now(); while (hdJobs.length && now() - t0 < Q.hdSliceMs) { if (hdJobs[0]()) hdJobs.shift(); } hdKick(); }, 0);
+    hdTimer = setTimeout(function () { hdTimer = null; var t0 = now(); while (hdJobs.length && now() - t0 < Q.hdSliceMs) { if (hdJobs[0]()) hdJobs.shift(); } pfAdd('머리 조각 쌓기(뒤)', now() - t0); hdKick(); }, 0);
   }
   function hdDrain() {
     if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; }
@@ -1374,7 +1374,12 @@ var SHOT360 = (function () {
 
   function tick() {
     raf = null; if (!running) return;
-    if (!Q.cam.ok) { drawRing(); raf = requestAnimationFrame(tick); return; }      // 카메라가 아직 안 들어옴 — 안내는 카메라 쪽이 씀
+    var _pt = now(); if (PF) { if (PF.lastTick) PF.gaps.push(_pt - PF.lastTick); PF.lastTick = _pt; if (_pt - PF.lastLog > 5000) { PF.lastLog = _pt; pfReport(false); } }
+    try { tickBody(); } finally { pfAdd('화면 갱신 1회 전체', now() - _pt); }
+    raf = requestAnimationFrame(tick);
+  }
+  function tickBody() {
+    if (!Q.cam.ok) { drawRing(); return; }      // 카메라가 아직 안 들어옴 — 안내는 카메라 쪽이 씀
     burstStep();                                                                  // (2026-11-08) 연속 프레임 받기
     var t = now();
     if (sensorOk && lastEvt) {
@@ -1399,7 +1404,9 @@ var SHOT360 = (function () {
             }
           } catch (e) {}
         }
-        if (lastDeg != null && t > lastT) speed = speed * 0.7 + 0.3 * Math.abs(wrap(cur - lastDeg)) / ((t - lastT) / 1000);
+        /* (12-22 speed) 사용자: "사람들이 찍기에 너무 느려. 자꾸 빠르다고 천천히 돌래" — 예전엔 화면 한 번(≈16ms)마다 방위 차이로 속도를 재서
+           센서 1° 흔들림도 60°/s로 튐(실측 기록 200~468°/s · 실제 한 바퀴 21초 ≈17°/s) → 0.6초 구간의 방위 누적 변화로 잼 */
+        if (rLog.length) { var rw = null; for (var ri = rLog.length - 1; ri >= 0; ri--) { if (t - rLog[ri].t >= 600) { rw = rLog[ri]; break; } } if (rw) speed = Math.abs(hAcc - rw.h) / ((t - rw.t) / 1000); }
         lastDeg = cur; lastT = t;
         // 가장 가까운 목표
         var best = null, bd = 1e9, i;
@@ -1416,14 +1423,43 @@ var SHOT360 = (function () {
       } else setInfo('폰을 세워서 손님 머리를 향해 주세요');
     } else setInfo('각도 센서가 없습니다 — [수동 찍기]로 한 장씩 찍으세요(정면부터 한 방향으로)');
     drawRing();
-    raf = requestAnimationFrame(tick);
   }
+  /* ── (12-22 perf) 촬영 중 처리 시간 기록 — 사용자: "콘솔에 기록 넣어서 한번 확인도 해보자"
+     4K 녹화 시험(초당 5.2장 · 최대 1.6초 공백)에서 무엇이 화면을 잡아먹는지 가리려고. 처리마다 걸린 ms · 화면 갱신 간격 · 카메라가 실제로 준 장 수 · 녹화 크기.
+     촬영 중 5초마다 한 줄 · [끝내기] 때 전체 요약(콘솔 [360 성능]) · 결과 SHOT360.perf · 끄기 SHOT360.perfLog=false */
+  var PF = null;
+  function pfReset() {
+    PF = { t0: now(), parts: {}, gaps: [], lastTick: 0, vfc: 0, vfcOn: false, recBytes: 0, recChunks: 0, lastLog: now() };
+    try { if (vid && vid.requestVideoFrameCallback) { PF.vfcOn = true; var cnt = function () { if (!PF || !running || !vid) return; PF.vfc++; vid.requestVideoFrameCallback(cnt); }; vid.requestVideoFrameCallback(cnt); } } catch (e) {}
+  }
+  function pfAdd(name, ms) { if (!PF) return; var o = PF.parts[name] || (PF.parts[name] = { n: 0, sum: 0, max: 0, a: [] }); o.n++; o.sum += ms; if (ms > o.max) o.max = ms; if (o.a.length < 4000) o.a.push(ms); }
+  function pfWrap(name, fn) { return function () { if (!PF || Q.perfLog === false) return fn.apply(this, arguments); var t = now(); try { return fn.apply(this, arguments); } finally { pfAdd(name, now() - t); } }; }
+  function pct(a, q) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }); return b[Math.min(b.length - 1, Math.floor(b.length * q))]; }
+  function pfReport(final) {
+    if (!PF || Q.perfLog === false) return;
+    var sec = (now() - PF.t0) / 1000, g = PF.gaps, rows = [];
+    Object.keys(PF.parts).sort(function (a, b) { return PF.parts[b].sum - PF.parts[a].sum; }).forEach(function (k) {
+      var o = PF.parts[k]; rows.push(k + ' ' + o.n + '회 · 합 ' + Math.round(o.sum) + 'ms(' + Math.round(o.sum / (sec * 10)) + '%) · 중앙 ' + pct(o.a, .5).toFixed(1) + ' · 90% ' + pct(o.a, .9).toFixed(1) + ' · 최대 ' + Math.round(o.max));
+    });
+    var long = g.filter(function (x) { return x > 100; }).length;
+    var line = TAG + ' [360 성능] ' + sec.toFixed(1) + '초 · 화면 갱신 ' + (g.length / sec).toFixed(1) + '회/초(간격 중앙 ' + pct(g, .5).toFixed(0) + 'ms · 90% ' + pct(g, .9).toFixed(0) + ' · 최대 ' + Math.round(Math.max.apply(null, g.concat([0]))) + ' · 100ms 넘게 멈춤 ' + long + '번)' +
+      ' · 카메라가 준 장 ' + (PF.vfcOn ? (PF.vfc / sec).toFixed(1) + '장/초' : '잴 수 없음') + ' · 영상 ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') +
+      (pcRec || PF.recChunks ? ' · 녹화 ' + (PF.recBytes / 1048576).toFixed(1) + 'MB(' + (PF.recBytes * 8 / 1e6 / sec).toFixed(1) + 'Mbps)' : '') +
+      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB';
+    console.log(line + (final ? '\n  ' + rows.join('\n  ') : (rows.length ? ' · 가장 무거운 것: ' + rows[0] : '')));
+    if (final) Q.perf = { summary: line, parts: rows, gaps: { p50: pct(g, .5), p90: pct(g, .9), long: long }, camFps: PF.vfcOn ? PF.vfc / sec : null };
+    if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
+  }
+  burstStep = pfWrap('연속프레임 받기', burstStep); burstMerge = pfWrap('연속프레임 평균', burstMerge); takeFor = pfWrap('칸 사진 뜨기(30°)', takeFor);
+  grabFrame = pfWrap('프레임 뜨기(1280)', grabFrame); sharpness = pfWrap('선명도 재기', sharpness); faceVote = pfWrap('좌우 판정(얼굴)', faceVote);
+  frontSeek = pfWrap('정면 찾기(얼굴)', frontSeek); sideSeek = pfWrap('±45° 찾기(얼굴)', sideSeek); drawRing = pfWrap('링·윤곽 그리기', drawRing);
   function start() {
     var go = function () {
       hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; pcStrip = []; pcLastH = null; fronts = {}; sides = {}; lastSideAt = 0;
       T = targets(); got = {}; tries = {}; bst = null; burstPend = []; burstLog = []; if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; } hdJobs = []; hdLog = []; h0 = null; cur = 0; lastDeg = null; speed = 0; signVote = 0; signN = 0; userFlip = false; frontBest = null; lastSeekAt = 0; seekN = 0;
       running = true;
       pcRecStart();                                                          // (12-22 pc360c) PC 모드면 녹화
+      pfReset();                                                             // (12-22 perf)
       btnStart.textContent = '끝내기';                                    // (2026-10-25) 사용자: "start누르면 그 자리가 finish로 바뀌면서 다시 누르면 정지 · restart는 Done자리에"
       if (btnDone) { btnDone.textContent = '다시 시작'; btnDone.style.display = ''; }
       W.addEventListener('deviceorientation', onOri, true);
@@ -1457,6 +1493,7 @@ var SHOT360 = (function () {
         return;
       }
       finishArmed = 0;
+      pfReport(true);               // (12-22 perf)
       if (pcOn() && pcRec) pcFinish(appSign(), null, null, null);
       var hadPc = pcOn();
       close();
@@ -1464,6 +1501,7 @@ var SHOT360 = (function () {
       return;
     }
     finishArmed = 0;
+    pfReport(true);                 // (12-22 perf) 촬영 중 처리 시간 요약
     var s = appSign(), frames = keys.map(function (k) { var f = got[k], o = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA }; if (f.noise) o.noise = f.noise; if (f.burst) o.burst = f.burst; return o; });   // (2026-11-24 noise) 잡음 지도도 세트에
     var fz = null, loop = null;
     var pcLin = null;   // (2026-12-22 pc360) 회전량 → 진짜 각도 식(한 바퀴 맞춤이 됐을 때)
@@ -1562,7 +1600,8 @@ var SHOT360 = (function () {
       var track = null; try { var tr0 = stream && stream.getVideoTracks()[0]; if (tr0 && tr0.getSettings) { track = Object.assign({}, tr0.getSettings()); delete track.deviceId; delete track.groupId; } } catch (e) {}
       var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
       var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
-        sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '' };
+        sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '',
+        perf: Q.perf || null };   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
       Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
       pcRecStop(function (blob) {
         pcBusy = '';
@@ -1788,6 +1827,14 @@ var SHOT360 = (function () {
           setPcBtn();
         };
         if (Q.pcSet || pcBusy) addPc(Q.pcSet); else Q.loadPc().then(function (pc) { if (pc && pc.samples) addPc(pc); });
+      }
+      if (Q.perf) {   // (12-23 perf) 진단 패널까지 못 가는 촬영(얼굴 없음 등)에서도 바로 보이게
+        var pb = small_btn('성능 기록', function () {
+          var txt = Q.perf.summary + '\n' + Q.perf.parts.join('\n');
+          try { if (navigator.clipboard) navigator.clipboard.writeText(txt).then(function () { toast('성능 기록을 복사했어요'); }, function () {}); } catch (e) {}
+          try { alert(txt); } catch (e) {}
+        });
+        rowEl.appendChild(pb);
       }
     });
   }
