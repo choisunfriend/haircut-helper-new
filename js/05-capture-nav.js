@@ -902,7 +902,7 @@ var SHOT360 = (function () {
         var dv = Math.hypot(wv[0] - shkE[0], wv[1] - shkE[1], wv[2] - shkE[2]);
         shkNow += (dv - shkNow) * Math.min(1, dt / 0.08);
         if (shkHist.length < 1200) shkHist.push(shkNow); else shkHist[(gN * 7) % 1200] = shkNow;
-        if (pcRec && t - shkLogAt >= 50) { shkLogAt = t; pcShake.push([Date.now() - pcRecT0, +shkNow.toFixed(4)]); }
+        if (pcRec && t - shkLogAt >= 50) { shkLogAt = t; pcShake.push([Date.now(), +shkNow.toFixed(4)]); }   // 절대 시각 — 끝낼 때 녹화 시작 기준으로 바꿈
       }
     } catch (x) {}
   }
@@ -1646,7 +1646,9 @@ var SHOT360 = (function () {
       var t0 = pcRecT0;
       var pf = pcStrip.map(function (o, i) {
         var deg = pcLin ? wrap(pcLin.A0 + pcLin.scale * pcLin.s * ((pcLin.kG ? o.gA * pcLin.kG : o.hA) - pcLin.R0)) : wrap(s * o.raw - (fz ? fz.zero : 0));
-        return Object.assign({ i: i, deg: +deg.toFixed(2) }, o);
+        var o2 = Object.assign({ i: i, deg: +deg.toFixed(2) }, o);
+        o2.tw = o.time - t0;   // (12-23 tw) 녹화가 실제로 시작된 순간(onstart)이 기준 — 촬영 중엔 시작 전 임시 기준으로 적혀 일부가 뒤틀렸음
+        return o2;
       });
       var faces = [], addF = function (kind, o) { if (o && typeof o.yaw === 'number') faces.push({ kind: kind, tw: o.time - t0, yaw: +o.yaw.toFixed(1), pitch: +(o.pitch || 0).toFixed(1) }); };
       Object.keys(fronts).forEach(function (k3) { addF('front', fronts[k3]); });
@@ -1656,7 +1658,7 @@ var SHOT360 = (function () {
       var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
       var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
         sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '',
-        perf: Q.perf || null, shake: pcShake.slice(), shakeMed: +shakeMed().toFixed(4) };   // (12-23 shake) 20회/초 [녹화 ms, 흔들림]   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
+        perf: Q.perf || null, shake: pcShake.map(function (a) { return [a[0] - t0, a[1]]; }), shakeMed: +shakeMed().toFixed(4) };   // (12-23 shake) 20회/초 [녹화 ms, 흔들림]   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
       Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
       pcRecStop(function (blob) {
         pcBusy = '';
@@ -1687,6 +1689,9 @@ var SHOT360 = (function () {
     { video: true, audio: false }
   ];
   /* (2026-11-16 hd) 더 큰 영상부터 요청 — 기기가 못 주면 가장 가까운 크기를 줌 · 그래도 안 열리면 아래 순서(예전 그대로)로 내려감. 끄기 SHOT360.hiVideo=false */
+  /* (12-23 cam) 시험 스위치 — 사용자 기록: 4K 영상에서 프레임 한 번 꺼낼 때마다 ≈50ms 멈춤(선명도를 작업 스레드로 옮기자 그 비용이 프레임 뜨기로 옮겨감) · 화면 갱신 1.7회/초
+     주소 ?cam=1080 → 1920×1080 · ?cam=1440 → 2560×1440 로 열어 4K가 원인인지 가림(성능 기록의 '영상' 크기로 확인) */
+  try { var camQ = /[?&]cam=(1080|1440)\b/.exec(location.search); if (camQ) { if (camQ[1] === '1080') Q.hiVideo = false; else { Q.videoW = 2560; Q.videoH = 1440; } } } catch (e) {}
   if (Q.hiVideo !== false && Q.videoW > 1920) CAM_TRIES.unshift({ video: { facingMode: { ideal: 'environment' }, width: { ideal: Q.videoW }, height: { ideal: Q.videoH } }, audio: false });
   var camSeq = 0, camWatch = null, camGuard = null, btnCam = null, tapEl = null;
   Q.cam = { opens: 0, retries: 0, lastErr: null, ok: false };
