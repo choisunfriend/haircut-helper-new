@@ -494,7 +494,24 @@ var SHOT360 = (function () {
   var DB = 'gyeol-shot360', STORE = 'sets', KEY = 'last';
   function now() { try { return performance.now(); } catch (e) { return Date.now(); } }
   function wrap(d) { d = ((d + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; }
-  function toast(t) { try { if (typeof showToast === 'function') showToast(t); } catch (e) {} }
+  /* (12-23 toast) 사용자: "끝내기 버튼 원래 안먹게 되어 있는거 같아" — 앱 안내(#toast)는 z-index 50, 360 촬영 화면은 9998이라 촬영 중 안내가 전부 가려졌음
+     ("사진이 모자랍니다"도 안 보여 버튼이 반응 없는 것처럼 보임) → 촬영 화면이 열려 있으면 그 위에 띄움 */
+  var ovToastEl = null, ovToastT = null, finishArmed = 0;
+  function toast(t) {
+    try {
+      if (ov && ov.parentNode) {
+        if (!ovToastEl || ovToastEl.parentNode !== ov) {
+          ovToastEl = document.createElement('div');
+          ovToastEl.style.cssText = 'position:absolute;left:50%;bottom:96px;transform:translateX(-50%);max-width:88vw;padding:10px 16px;border-radius:12px;background:rgba(20,16,12,.92);border:1px solid #C98A4B;color:#f3eadf;font:600 14px/1.45 system-ui,sans-serif;text-align:center;z-index:2;pointer-events:none;transition:opacity .2s;opacity:0;';
+          ov.appendChild(ovToastEl);
+        }
+        ovToastEl.textContent = t; ovToastEl.style.opacity = '1';
+        clearTimeout(ovToastT); ovToastT = setTimeout(function () { if (ovToastEl) ovToastEl.style.opacity = '0'; }, 3200);
+        return;
+      }
+      if (typeof showToast === 'function') showToast(t);
+    } catch (e) {}
+  }
 
   /* 목표 각도(센서 기준 raw 각도 — 부호를 뒤집어도 같은 집합) */
   function targets() {
@@ -1299,7 +1316,9 @@ var SHOT360 = (function () {
             }
           } catch (e) {}
         }
-        if (lastDeg != null && t > lastT) speed = speed * 0.7 + 0.3 * Math.abs(wrap(cur - lastDeg)) / ((t - lastT) / 1000);
+        /* (12-23 speed) 사용자: "자꾸 빠르다고 천천히 돌래" — 화면 한 번(≈16ms)마다 방위 차이로 재서 센서 1° 흔들림도 60°/s로 튐
+           (실측 기록 200~468°/s · 실제 한 바퀴 21초 ≈17°/s) → 0.6초 구간의 방위 누적 변화로 잼 */
+        if (rLog.length) { var rw = null; for (var ri = rLog.length - 1; ri >= 0; ri--) { if (t - rLog[ri].t >= 600) { rw = rLog[ri]; break; } } if (rw) speed = Math.abs(hAcc - rw.h) / ((t - rw.t) / 1000); }
         lastDeg = cur; lastT = t;
         // 가장 가까운 목표
         var best = null, bd = 1e9, i;
@@ -1347,7 +1366,20 @@ var SHOT360 = (function () {
   function finish() {
     burstFlush();                   // (2026-11-08) 뒤에서 평균 중인 칸 마무리
     var keys = Object.keys(got);
-    if (keys.length < 4) { toast('사진이 모자랍니다 — 정면·양옆·뒤가 다 찍혀야 해요'); return; }
+    if (keys.length < 4) {
+      /* (12-23 toast) 예전: 안내만 띄우고(그나마 가려져 안 보임) 끝내지 않음 → 처음 누르면 빈 칸을 알려 주고, 4초 안에 다시 누르면 그대로 끝냄(저장 안 함) */
+      if (!finishArmed || now() - finishArmed > 4000) {
+        finishArmed = now();
+        var miss = T.filter(function (d) { return !got[d]; }).length;
+        toast('찍힌 칸 ' + keys.length + '개 — 정면·양옆·뒤 4칸 이상 필요해요(빈 칸 ' + miss + '). 계속 돌거나, 그대로 끝내려면 [끝내기]를 한 번 더');
+        return;
+      }
+      finishArmed = 0;
+      close();
+      setTimeout(function () { toast('끝냄 — 칸이 모자라 저장하지 않았어요'); }, 50);
+      return;
+    }
+    finishArmed = 0;
     var s = appSign(), frames = keys.map(function (k) { var f = got[k], o = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA }; if (f.noise) o.noise = f.noise; if (f.burst) o.burst = f.burst; return o; });   // (2026-11-24 noise) 잡음 지도도 세트에
     var fz = null, loop = null;
     /* (2026-11-16 loop) 출발 정면 + 한 바퀴 돌아온 정면 → 회전량 비례로 각도 고침 */
