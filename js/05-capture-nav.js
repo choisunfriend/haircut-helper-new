@@ -475,6 +475,10 @@ var SHOT360 = (function () {
        이제 촬영 중엔 프레임을 하나도 안 뜸 · 프레임 추출은 PC(read_pc.py · ffmpeg)가 그 시점들로 영상에서 뽑음.
        [끝내기] 후 [PC용 영상] · [PC용 정보] 두 파일을 받아 같은 폴더에 두고 PC 도구로. 평소에는 꺼짐(예전 그대로) */
     pc: true, pcStripDeg: 5, pcBitrate: 30000000,   // (12-22 pc360d) 기본 켬
+    /* (12-23 shake) 사용자: "손에 들고 하니까 꽤 흔들린다 … 어떻게 보정보완할지" · "어차피 쓰일 수 있는거면 그렇게 하자"
+       자이로(rotationRate)에서 부드러운 회전 흐름(0.4초 평균)을 뺀 나머지 = 손 떨림 세기. 단위가 기기마다 달라 이번 촬영의 평소(중앙값) 대비 배수로 씀.
+       칸 사진: 평소의 shakeRel배보다 흔들리면 이미 찍힌 칸은 안 바꾸고, 빈 칸은 각도 창 끝 가까이 갈 때까지 기다림 · PC용: 20회/초 흔들림 기록 → PC가 덜 흔들린 프레임을 고름 */
+    shake: true, shakeRel: 1.5,
     /* (11-16 loop2) ±45°도 얼굴로 잼 — 사용자: "+-45도는 얼굴로 재야지. 1차 센서각도 체크도 될거고"
        촬영 중 센서 |각도| sideSeekLo~Hi를 지나는 동안 얼굴 yaw가 ±45°에 가장 가까운 장을 바퀴·방향마다 둠.
        [끝내기] 때 0°(출발)·±45°·360°(돌아옴) 얼굴 각도를 기준점으로 회전량→각도를 <b>구간마다</b> 맞춤(구간 안은 돈 양 비례).
@@ -854,7 +858,8 @@ var SHOT360 = (function () {
   /* ── 촬영 화면(전체 화면 덮개) ────────────────────────────────────────── */
   var guideEl = null, guideKind = '';
   var ov = null, vid = null, stream = null, ring = null, info = null, btnStart = null, btnDone = null, btnManual = null, btnFlip = null, needle = null;
-  var pcStrip = [], pcLastH = null, pcBusy = '', finishArmed = 0;   // (2026-12-22 pc360)
+  var pcStrip = [], pcLastH = null, pcBusy = '', finishArmed = 0;
+  var shkE = null, shkNow = 0, shkHist = [], shkLogAt = 0, pcShake = [];   // (12-23 shake)   // (2026-12-22 pc360)
   var running = false, raf = null, sensorOk = false, lastEvt = null, h0 = null, cur = 0, lastDeg = null, lastT = 0, speed = 0;
   var bst = null, burstLog = [], burstPend = [];   // (2026-11-08) 연속 프레임 평균 진행 중인 칸
   var hdJobs = [], hdTimer = null, hdLog = [];       // (2026-11-16 hd) 머리 조각 쌓기 — 밀린 일 · 끊어 돌리는 타이머 · 진단
@@ -890,8 +895,20 @@ var SHOT360 = (function () {
       if (ag && ag.x != null) { var L = Math.hypot(ag.x, ag.y, ag.z); if (L > 3) { ux = ag.x / L; uy = ag.y / L; uz = ag.z / L; } }
       gAcc += ((rr.beta || 0) * ux + (rr.gamma || 0) * uy + (rr.alpha || 0) * uz) * dt;   // beta=x축 · gamma=y축 · alpha=z축 회전
       gN++;
+      if (Q.shake) {   // (12-23 shake) 손 떨림 = 회전속도 - 부드러운 흐름(0.4초)
+        var wv = [rr.alpha || 0, rr.beta || 0, rr.gamma || 0];
+        if (!shkE) shkE = wv.slice();
+        var ka = Math.min(1, dt / 0.4); for (var qi = 0; qi < 3; qi++) shkE[qi] += (wv[qi] - shkE[qi]) * ka;
+        var dv = Math.hypot(wv[0] - shkE[0], wv[1] - shkE[1], wv[2] - shkE[2]);
+        shkNow += (dv - shkNow) * Math.min(1, dt / 0.08);
+        if (shkHist.length < 1200) shkHist.push(shkNow); else shkHist[(gN * 7) % 1200] = shkNow;
+        if (pcRec && t - shkLogAt >= 50) { shkLogAt = t; pcShake.push([Date.now() - pcRecT0, +shkNow.toFixed(4)]); }
+      }
     } catch (x) {}
   }
+  function shakeMed() { if (shkHist.length < 30) return 0; var b = shkHist.slice().sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
+  var shkMedCache = 0, shkMedAt = 0;
+  function shakeRatio() { if (!Q.shake || shkHist.length < 30) return 0; var t = now(); if (t - shkMedAt > 500) { shkMedAt = t; shkMedCache = shakeMed(); } return shkMedCache > 0 ? shkNow / shkMedCache : 0; }
   /* 지금까지의 방위 누적(h)·자이로(g) 표본으로 g → 도 배율(부호 포함). 안 맞으면 0(= 방위 누적 사용) */
   function gyroGain() {
     if (!Q.gyro || gN < 30 || rLog.length < 20) return 0;
@@ -1427,7 +1444,7 @@ var SHOT360 = (function () {
         if (hPrev != null) hAcc += wrap(h - hPrev); hPrev = h;            // (11-16 loop) 접지 않은 방위 누적
         if (!rLog.length || t - rLog[rLog.length - 1].t > 50) rLog.push({ t: t, h: hAcc, g: gAcc });
         if (pcRec && (pcLastH == null || Math.abs(hAcc - pcLastH) >= (Q.pcStripDeg || 5))) {   // (12-22 pc360c) PC용 — 돈 양마다 "녹화 시점 + 폰 방향"만(프레임은 PC가 영상에서 뽑음)
-          pcStrip.push({ tw: Date.now() - pcRecT0, raw: cur, hA: +hAcc.toFixed(2), gA: +gAcc.toFixed(3), ori: oriNow(), time: Date.now(), speed: Math.round(speed) });
+          pcStrip.push({ tw: Date.now() - pcRecT0, raw: cur, hA: +hAcc.toFixed(2), gA: +gAcc.toFixed(3), ori: oriNow(), time: Date.now(), speed: Math.round(speed), shake: +shkNow.toFixed(4) });
           pcLastH = hAcc;
         }
         if (Q.loop && Q.stripDeg > 0 && !bst && (stripLastH == null || Math.abs(hAcc - stripLastH) >= Q.stripDeg)) {   // 띠 프레임 — 돈 양마다
@@ -1448,7 +1465,8 @@ var SHOT360 = (function () {
         // 가장 가까운 목표
         var best = null, bd = 1e9, i;
         for (i = 0; i < T.length; i++) { var d = Math.abs(wrap(cur - T[i])); if (d < bd) { bd = d; best = T[i]; } }
-        if (!bst && best != null && bd <= Q.tolDeg && (tries[best] || 0) < Q.maxTries) {
+        var shkR = shakeRatio(), shaky = shkR > Q.shakeRel;   // (12-23 shake)
+        if (!bst && best != null && bd <= Q.tolDeg && (tries[best] || 0) < Q.maxTries && !(shaky && (got[best] || bd < Q.tolDeg * 0.6))) {
           var sh = sharpness();
           var gb = got[best], later = gb && Q.laterRel > 0 && (Date.now() - gb.time) > Q.laterMs && sh >= gb.sharp * Q.laterRel;
           if (!gb || sh > gb.sharp * 1.1 || later) takeFor(best, sh);
@@ -1482,7 +1500,7 @@ var SHOT360 = (function () {
     var line = TAG + ' [360 성능] ' + sec.toFixed(1) + '초 · 화면 갱신 ' + (g.length / sec).toFixed(1) + '회/초(간격 중앙 ' + pct(g, .5).toFixed(0) + 'ms · 90% ' + pct(g, .9).toFixed(0) + ' · 최대 ' + Math.round(Math.max.apply(null, g.concat([0]))) + ' · 100ms 넘게 멈춤 ' + long + '번)' +
       ' · 카메라가 준 장 ' + (PF.vfcOn ? (PF.vfc / sec).toFixed(1) + '장/초' : '잴 수 없음') + ' · 영상 ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') +
       (pcRec || PF.recChunks ? ' · 녹화 ' + (PF.recBytes / 1048576).toFixed(1) + 'MB(' + (PF.recBytes * 8 / 1e6 / sec).toFixed(1) + 'Mbps)' : '') +
-      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-');
+      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-') + ' · 손 떨림 평소 ' + shakeMed().toFixed(2) + '(기록 ' + shkHist.length + ')';
     console.log(line + (final ? '\n  ' + rows.join('\n  ') : (rows.length ? ' · 가장 무거운 것: ' + rows[0] : '')));
     if (final) Q.perf = { summary: line, parts: rows, gaps: { p50: pct(g, .5), p90: pct(g, .9), long: long }, camFps: PF.vfcOn ? PF.vfc / sec : null };
     if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
@@ -1492,7 +1510,7 @@ var SHOT360 = (function () {
   frontSeek = pfWrap('정면 찾기(얼굴)', frontSeek); sideSeek = pfWrap('±45° 찾기(얼굴)', sideSeek); drawRing = pfWrap('링·윤곽 그리기', drawRing);
   function start() {
     var go = function () {
-      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; pcStrip = []; pcLastH = null; fronts = {}; sides = {}; lastSideAt = 0;
+      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; shkE = null; shkNow = 0; shkHist = []; shkLogAt = 0; pcShake = []; pcStrip = []; pcLastH = null; fronts = {}; sides = {}; lastSideAt = 0;
       T = targets(); got = {}; tries = {}; bst = null; burstPend = []; burstLog = []; if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; } hdJobs = []; hdLog = []; h0 = null; cur = 0; lastDeg = null; speed = 0; signVote = 0; signN = 0; userFlip = false; frontBest = null; lastSeekAt = 0; seekN = 0;
       running = true;
       pcRecStart();                                                          // (12-22 pc360c) PC 모드면 녹화
@@ -1638,7 +1656,7 @@ var SHOT360 = (function () {
       var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
       var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
         sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '',
-        perf: Q.perf || null };   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
+        perf: Q.perf || null, shake: pcShake.slice(), shakeMed: +shakeMed().toFixed(4) };   // (12-23 shake) 20회/초 [녹화 ms, 흔들림]   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
       Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
       pcRecStop(function (blob) {
         pcBusy = '';
