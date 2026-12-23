@@ -951,12 +951,17 @@ var SHOT360 = (function () {
     s += '<text x="50" y="58" text-anchor="middle" font-size="7" fill="#cfc5b8" font-family="system-ui,sans-serif">' + Math.round(cur) + '°</text>';
     ring.innerHTML = s;
   }
-  function sharpness() {            // 작은 흑백 사본의 라플라시안 분산
+  /* (12-23 sharpW) 선명도 — 사용자 촬영 기록: 화면 갱신 1.9회/초 · "선명도 재기" 한 번 중앙 236ms(4K 영상 → 작은 캔버스 → getImageData가
+     그래픽 처리를 다 기다리며 화면을 멈춤) · 기준 각도 근처에선 화면마다 + 연속 프레임마다 불림 → 이것만으로 초당 4번을 못 넘김.
+     이제 화면 쪽은 영상을 작은 그림(createImageBitmap · 비동기)으로 작업 스레드에 넘기기만 하고, 픽셀 읽기·계산은 작업 스레드가 함.
+     sharpness()는 가장 최근 값을 즉시 돌려줌(한두 프레임 늦은 값) · 작업 스레드를 못 쓰면 0.3초에 한 번만 직접 재고 그사이엔 마지막 값 */
+  var shW = null, shBusy = false, shLast = 0, shAt = 0, shSyncAt = 0, shMode = '';
+  function sharpSync() {            // 작은 흑백 사본의 라플라시안 분산(예전 방식 — 화면을 멈춤)
     try {
       if (!small) { small = document.createElement('canvas'); small.width = 160; small.height = 120; }
       var c = small.getContext('2d', { willReadFrequently: true });
       c.drawImage(vid, 0, 0, 160, 120);
-      var d = c.getImageData(0, 0, 160, 120).data, w = 160, h = 120, sum = 0, sum2 = 0, n = 0, x, y, i, v;
+      var d = c.getImageData(0, 0, 160, 120).data, w = 160, h = 120, sum = 0, sum2 = 0, n = 0, x, y, v;
       function g(xx, yy) { var k = (yy * w + xx) * 4; return d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11; }
       for (y = 20; y < h - 20; y += 2) for (x = 30; x < w - 30; x += 2) {
         v = 4 * g(x, y) - g(x - 1, y) - g(x + 1, y) - g(x, y - 1) - g(x, y + 1);
@@ -964,6 +969,38 @@ var SHOT360 = (function () {
       }
       return n ? sum2 / n - (sum / n) * (sum / n) : 0;
     } catch (e) { return 0; }
+  }
+  function shWorker() {
+    if (shW !== null) return shW;
+    shW = false;
+    try {
+      if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') return shW;
+      var src = 'var c=null,x=null;onmessage=function(e){var b=e.data,r=0;try{if(!c){c=new OffscreenCanvas(160,120);x=c.getContext("2d",{willReadFrequently:true});}x.drawImage(b,0,0,160,120);b.close();'
+        + 'var d=x.getImageData(0,0,160,120).data,w=160,h=120,s=0,s2=0,n=0,X,Y,v;function g(a,q){var k=(q*w+a)*4;return d[k]*.3+d[k+1]*.59+d[k+2]*.11;}'
+        + 'for(Y=20;Y<h-20;Y+=2)for(X=30;X<w-30;X+=2){v=4*g(X,Y)-g(X-1,Y)-g(X+1,Y)-g(X,Y-1)-g(X,Y+1);s+=v;s2+=v*v;n++;}r=n?s2/n-(s/n)*(s/n):0;}catch(err){r=-1;}postMessage(r);};';
+      shW = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+      shW.onmessage = function (e) { shBusy = false; if (e.data >= 0) { shLast = e.data; shAt = now(); } else { shW = false; } };
+      shW.onerror = function () { shBusy = false; shW = false; };
+    } catch (e) { shW = false; }
+    return shW;
+  }
+  function sharpKick() {
+    var w = shWorker();
+    if (!w) return false;
+    if (shBusy || !vid || !vid.videoWidth) return true;
+    shBusy = true;
+    try {
+      createImageBitmap(vid, { resizeWidth: 160, resizeHeight: 120, resizeQuality: 'low' }).then(function (bmp) {
+        try { w.postMessage(bmp, [bmp]); } catch (e) { shBusy = false; try { bmp.close(); } catch (e2) {} }
+      }, function () { shBusy = false; });
+    } catch (e) { shBusy = false; }
+    return true;
+  }
+  function sharpness() {
+    if (Q.sharpAsync !== false && sharpKick()) { shMode = '작업 스레드'; return shLast; }
+    shMode = '직접(0.3초 간격)';
+    var t = now(); if (!shSyncAt || t - shSyncAt >= 300) { shSyncAt = t; shLast = sharpSync(); shAt = t; }
+    return shLast;
   }
   function grabFrame() {
     var vw = vid.videoWidth, vh = vid.videoHeight; if (!vw || !vh) return null;
@@ -1445,7 +1482,7 @@ var SHOT360 = (function () {
     var line = TAG + ' [360 성능] ' + sec.toFixed(1) + '초 · 화면 갱신 ' + (g.length / sec).toFixed(1) + '회/초(간격 중앙 ' + pct(g, .5).toFixed(0) + 'ms · 90% ' + pct(g, .9).toFixed(0) + ' · 최대 ' + Math.round(Math.max.apply(null, g.concat([0]))) + ' · 100ms 넘게 멈춤 ' + long + '번)' +
       ' · 카메라가 준 장 ' + (PF.vfcOn ? (PF.vfc / sec).toFixed(1) + '장/초' : '잴 수 없음') + ' · 영상 ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') +
       (pcRec || PF.recChunks ? ' · 녹화 ' + (PF.recBytes / 1048576).toFixed(1) + 'MB(' + (PF.recBytes * 8 / 1e6 / sec).toFixed(1) + 'Mbps)' : '') +
-      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB';
+      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-');
     console.log(line + (final ? '\n  ' + rows.join('\n  ') : (rows.length ? ' · 가장 무거운 것: ' + rows[0] : '')));
     if (final) Q.perf = { summary: line, parts: rows, gaps: { p50: pct(g, .5), p90: pct(g, .9), long: long }, camFps: PF.vfcOn ? PF.vfc / sec : null };
     if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
