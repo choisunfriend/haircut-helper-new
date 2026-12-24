@@ -504,6 +504,7 @@ var SHOT360 = (function () {
        postRate 다시 돌리는 배속 · postSlotMs 칸 근처에서 선명도를 재는 간격(영상 시간) · postRearDeg 띠 겹치기는 뒤쪽 5각도(±90·±135·180) ± 이만큼만.
        postHdDeg 머리 조각 쌓기는 얼굴로 고른 정면·±45°와 뒤쪽 5각도(± 이만큼) 칸만 — 나머지 칸·띠는 조각 한 장 그대로(정리 시간의 절반이 쌓기).
        못 쓰는 경우(녹화·requestVideoFrameCallback 없음 · 수동 찍기)는 예전처럼 촬영 중 처리. 끄기 SHOT360.post=false 또는 주소 ?post=0 */
+    burstKeep: 0.6,   // (12-24 blur) edgeOf 참고
     post: true, postRate: 2, postSlotMs: 80, postRearDeg: 15, postHdDeg: 12,
     /* (2026-11-29) 위 머리말 ①②③ */
     nearN: 5, nearStackBonus: 0.15, nearAnglePen: 0.3, faceBurst: true, stripBurst: true, stripBurstFrom: 70
@@ -1162,6 +1163,16 @@ var SHOT360 = (function () {
     return { v: 1, G: G, gw: gw, gh: gh, W: W, H: H, n: n, curve: curve.map(function (v) { return +v.toFixed(2); }),
       sig: +sig.toFixed(2), sigMean: +(sig / Math.sqrt(n)).toFixed(2), noise: NZ, motion: MO, motionPct: val ? Math.round(100 * mov / val) : 0 };
   }
+  /* (2026-12-24 blur) 겹친 사진이 번졌으면 버리고 첫 장 그대로 — 사용자: "번진사진 버리기를 하면 되는거잖아"
+     가운데(머리 자리)를 절반 크기로 보고 윤곽 세기를 겹치기 전후로 견줌(절반 크기라 잡음이 준 것은 덜 셈). 전의 burstKeep배보다 약해졌으면 번진 것.
+     첫 장(entry.url)은 겹치기 전에 이미 저장돼 있어 버려도 다시 만들 것이 없음. 끄기 SHOT360.burstKeep=0 */
+  function edgeOf(d, W0, H0) {
+    var x0 = Math.round(W0 * 0.15), x1 = Math.round(W0 * 0.35), n = 0, s = 0, x, y;   // 절반 크기 좌표: 가로 30~70% · 세로 15~60%
+    var y0 = Math.round(H0 * 0.075), y1 = Math.round(H0 * 0.3);
+    function g(a, c) { var o = (c * 2 * W0 + a * 2) * 4, q = o + W0 * 4; return (d[o + 1] + d[o + 5] + d[q + 1] + d[q + 5]) / 4; }
+    for (y = y0; y < y1; y++) for (x = x0; x < x1; x++) { var v = 4 * g(x, y) - g(x - 1, y) - g(x + 1, y) - g(x, y - 1) - g(x, y + 1); s += v * v; n++; }
+    return n ? s / n : 0;
+  }
   function burstMerge(b) {
     try {
       var t0 = Date.now(), F = b.frames, n = F.length, W0 = F[0].width, H0 = F[0].height, k = Math.min(1, Q.burstSmall / Math.max(W0, H0));
@@ -1180,7 +1191,7 @@ var SHOT360 = (function () {
       var eMin = 1e9; for (i = 1; i < n; i++) if (sh[i].e < eMin) eMin = sh[i].e;
       var use = [0]; for (i = 1; i < n; i++) if (!sh[i].edge && sh[i].e <= eMin * Q.burstRej && b.sharp[i] >= b.sharp[0] * Q.burstSharp) use.push(i);
       if (use.length < 2) { burstLog.push(b.t + '° 1장(맞는 프레임 없음)'); return; }
-      var ctx0 = F[0].getContext('2d', { willReadFrequently: true }), out = ctx0.getImageData(0, 0, W0, H0), O = out.data, acc = new Float32Array(W0 * H0 * 3), cnt = new Uint8Array(W0 * H0);
+      var ctx0 = F[0].getContext('2d', { willReadFrequently: true }), out = ctx0.getImageData(0, 0, W0, H0), O = out.data, acc = new Float32Array(W0 * H0 * 3), cnt = new Uint8Array(W0 * H0), eg0 = Q.burstKeep > 0 ? edgeOf(O, W0, H0) : 0;
       var doNz = Q.noise !== false, sY = doNz ? new Float32Array(W0 * H0) : null, sY2 = doNz ? new Float32Array(W0 * H0) : null;   // (2026-11-24 noise) 밝기 합·제곱합 — 프레임 간 흔들림
       use.forEach(function (fi) {
         var D = F[fi].getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W0, H0).data, sx = sh[fi].dx, sy = sh[fi].dy, ix = Math.floor(sx), iy = Math.floor(sy), ax = sx - ix, ay = sy - iy, x, y;
@@ -1192,6 +1203,7 @@ var SHOT360 = (function () {
       });
       var nz = null; if (sY) { try { nz = burstNoise(sY, sY2, cnt, use.length, W0, H0); } catch (e) { nz = null; } sY = sY2 = null; }
       for (i = 0; i < W0 * H0; i++) if (cnt[i]) { O[i * 4] = acc[i * 3] / cnt[i]; O[i * 4 + 1] = acc[i * 3 + 1] / cnt[i]; O[i * 4 + 2] = acc[i * 3 + 2] / cnt[i]; }
+      if (eg0 > 0) { var egR = edgeOf(O, W0, H0) / eg0; if (egR < Q.burstKeep) { burstLog.push(b.t + '° 번져서 버림(윤곽 ' + Math.round(egR * 100) + '%) → 한 장 그대로'); return; } }
       ctx0.putImageData(out, 0, 0);
       var url = F[0].toDataURL('image/jpeg', Q.jpeg);
       if (b.own || got[b.t] === b.entry) { b.entry.url = url; b.entry.burst = use.length; if (nz) b.entry.noise = nz; }
@@ -1303,7 +1315,7 @@ var SHOT360 = (function () {
     return low ? { low: true, maxPx: Math.min(Q.hdMaxPx, Q.hdLowMaxPx || 1000000), srMaxPx: Math.min(Q.hdSrMaxPx, Q.hdLowSrMaxPx || 2000000), queue: 1 } : { low: false, maxPx: Q.hdMaxPx, srMaxPx: Q.hdSrMaxPx, queue: Q.hdQueue };
   }
   function hdRect() {               // 안내 윤곽 둘레 상자 → 영상 픽셀 좌표(영상은 화면을 꽉 채우게 잘려 보임 = object-fit:cover)
-    var vw = vid.videoWidth, vh = vid.videoHeight, SW = vid.clientWidth, SH = vid.clientHeight; if (!vw || !vh) return null;
+    var vw = vid.videoWidth, vh = vid.videoHeight, SW = rep && pickBox ? pickBox.w : vid.clientWidth, SH = rep && pickBox ? pickBox.h : vid.clientHeight; if (!vw || !vh) return null;   // (12-24 pick) 안내창의 작은 영상이 아니라 촬영 때 화면 크기로
     var x0 = 0, y0 = 0, x1 = vw, y1 = vh;
     if (SW > 8 && SH > 8) {
       var sc = Math.max(SW / vw, SH / vh), gw = 0.62 * SW, gTop = 0.38 * SH - 0.3125 * 1.6 * gw;      // 윤곽 상자: 폭 62% · 세로 1.6배 · 머리 가운데가 화면 38% 높이(Q.open과 같은 값)
@@ -1613,11 +1625,36 @@ var SHOT360 = (function () {
     if (bst || typeof detectPoseOnCanvas !== 'function') return !!bst;
     return (Q.frontSeek && a <= Q.frontSeekDeg && w - lastSeekAt >= Q.frontSeekMs) || (Q.loop && a >= Q.sideSeekLo && a <= Q.sideSeekHi && w - lastSideAt >= Q.frontSeekMs) || (!Q.sign && a >= 10 && a <= 55 && w - lastFaceAt >= 450);
   }
-  function postVideo(blob) {        // 촬영 화면의 영상 자리에 녹화를 그대로 끼움(크기·자르기가 같아 hdRect 계산이 그대로 맞음)
-    var v = el('video', vid.style.cssText); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto';
+  /* ── (2026-12-24 pick) 사진 고르기 안내창 — 사용자: "촬영후 사진 고르는과정을 닫은 후에 진행하게 해줘. 별도안내창 띄워서. 안그럼 닫아버려서 취소되니"
+     [끝내기]를 누르면 촬영 화면(닫기·다시 시작 버튼 포함)을 바로 치우고, 닫기 버튼이 없는 안내창에서 고르기를 함. 다 고르면 저절로 닫힘(close).
+     ov를 안내창으로 바꿔 끼우므로 앱 앞 카메라 막기(_overlayOpen)·안내(toast)·마무리(finishSet → close)는 예전 그대로.
+     pickBox = 촬영 때 영상이 보이던 크기 — 머리 조각 자리(hdRect)를 이 크기로 계산해야 예전과 같음 */
+  var pickBox = null, pickHold = null, pickBar = null, pickLock = null;
+  function pickOpen() {
+    pickBox = { w: vid.clientWidth, h: vid.clientHeight };
+    var old = ov;
+    ov = el('div', 'position:fixed;inset:0;z-index:9998;background:rgba(10,8,6,.72);display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;');
+    ov.id = 'pick360'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'pick360Title');
+    var card = el('div', 'width:100%;max-width:340px;box-sizing:border-box;padding:22px 20px;border-radius:18px;background:#1d1712;border:1px solid rgba(201,138,75,.55);color:#f3eadf;text-align:center;word-break:keep-all;font:14px/1.55 system-ui,sans-serif;');
+    var title = el('div', 'font-weight:700;font-size:18px;margin-bottom:4px;', '촬영이 끝났어요'); title.id = 'pick360Title';
+    pickHold = el('div', 'position:relative;width:108px;height:' + Math.round(108 * Math.min(1.8, Math.max(1, pickBox.h / Math.max(1, pickBox.w)))) + 'px;margin:14px auto;border-radius:12px;overflow:hidden;background:#000;');
+    info = el('div', 'font-weight:600;font-variant-numeric:tabular-nums;', '녹화를 마무리하는 중…');
+    var track = el('div', 'height:8px;margin:10px 0 14px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;');
+    pickBar = el('div', 'height:100%;width:0;background:#C98A4B;transition:width .2s linear;'); track.appendChild(pickBar);
+    [title, el('div', 'color:#cfc5b8;', '이제 움직이셔도 돼요'), pickHold, info, track,
+      el('div', 'color:#cfc5b8;font-size:13px;', '1분쯤 걸릴 수 있어요. 다 고르면 저절로 닫히니 앱을 끄지 말고 기다려 주세요.')].forEach(function (x) { card.appendChild(x); });
+    ov.appendChild(card); document.body.appendChild(ov);
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    ring = null; guideEl = null; guideKind = '';
+    try { if (navigator.wakeLock) { var mine = ov; navigator.wakeLock.request('screen').then(function (l) { if (ov === mine) pickLock = l; else l.release(); }, function () {}); } } catch (e) {}   // 고르는 동안 화면이 저절로 꺼지지 않게
+  }
+  function pickProgress(p) { setInfo('사진 고르는 중 ' + p + '%'); if (pickBar) pickBar.style.width = p + '%'; }
+  function pickEnd() { pickBox = null; pickHold = null; pickBar = null; if (pickLock) { try { pickLock.release(); } catch (e) {} pickLock = null; } }
+  function postVideo(blob) {        // 안내창의 작은 영상 자리에 녹화를 끼움(보이는 영상이라야 프레임이 끊기지 않고 옴 · 자르기 계산은 pickBox)
+    var v = el('video', 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;'); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto';
     v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
     vid.onloadedmetadata = vid.onplaying = null; try { vid.srcObject = null; } catch (e) {}
-    if (vid.parentNode) vid.parentNode.replaceChild(v, vid); vid = v;
+    if (vid.parentNode) vid.parentNode.removeChild(vid); vid = v; if (pickHold) pickHold.appendChild(v);
     v.src = rep.url = URL.createObjectURL(blob);
     return v;
   }
@@ -1656,7 +1693,7 @@ var SHOT360 = (function () {
           if (rep !== my) return false;
           var pr = bst ? 1 : (Q.postRate || 1); if (v.playbackRate !== pr) try { v.playbackRate = pr; } catch (e) {}   // 겹칠 프레임은 바로 이어진 것으로
         }
-        if (now() - stopAt > 200) { stopAt = now(); setInfo('사진 고르는 중 ' + Math.max(0, Math.min(99, Math.round(100 * (my.wall - L[0][0]) / Math.max(1, end - L[0][0])))) + '% — 잠시만 기다려 주세요'); drawRing(); }
+        if (now() - stopAt > 200) { stopAt = now(); pickProgress(Math.max(0, Math.min(99, Math.round(100 * (my.wall - L[0][0]) / Math.max(1, end - L[0][0]))))); }
       }
       if (rep !== my) return false;
       if (bst) { var bl = bst; bst = null; if (bl.frames.length >= 2) postHold(bl); else { bl.frames.forEach(function (c) { c.width = 0; }); hdSingle(bl, '끝'); } }
@@ -1682,12 +1719,11 @@ var SHOT360 = (function () {
     }
     liteBusy = true; running = false; if (raf) { cancelAnimationFrame(raf); raf = null; }
     W.removeEventListener('deviceorientation', onOri, true); W.removeEventListener('devicemotion', onMot, true);
-    [btnStart, btnDone, btnManual].forEach(function (b) { if (b) b.style.display = 'none'; });
-    setInfo('녹화를 마무리하는 중…');
+    pickOpen();                                                                    // (12-24 pick) 촬영 화면을 닫고 안내창으로
     try { var tr = stream && stream.getVideoTracks()[0]; if (tr && tr.getSettings) liteTrack = Object.assign({}, tr.getSettings()); } catch (e) {}
     var myOv = ov;
     pcRecStop(function (blob) {
-      if (!ov || ov !== myOv) return;                                              // 그사이 [닫기]
+      if (!ov || ov !== myOv) return;
       liteBlob = blob; if (PF && blob) { PF.recBytes = blob.size; PF.recChunks = PF.recChunks || 1; }
       pfReport(true);
       camSeq++; if (camWatch) { clearTimeout(camWatch); camWatch = null; } stopCam();   // 카메라를 꺼서 정리가 빨리 끝나게
@@ -1964,7 +2000,7 @@ var SHOT360 = (function () {
     W.removeEventListener('devicemotion', onMot, true);
     camSeq++; if (camWatch) { clearTimeout(camWatch); camWatch = null; }
     if (camGuard) { clearInterval(camGuard); camGuard = null; }
-    stopCam();
+    stopCam(); pickEnd();
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     ov = null; vid = null; guideEl = null; guideKind = ''; btnCam = null; tapEl = null; Q.cam.ok = false;
     // 후면 카메라가 놓일 틈을 주고 앱의 앞 카메라를 다시 켬(바로 켜면 실패하는 기기가 있음) — 실패하면 한 번 더

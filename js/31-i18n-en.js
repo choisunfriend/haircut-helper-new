@@ -96,6 +96,12 @@
     '원래 크기': 'Original size',
     '2배확대': '2× zoom',
     '중앙크롭확대': 'Center crop zoom',
+    /* (2026-12-24 pick) 360° 촬영 뒤 사진 고르기 안내창 */
+    '촬영이 끝났어요': 'Capture finished',
+    '이제 움직이셔도 돼요': 'You can move now',
+    '녹화를 마무리하는 중…': 'Finishing the recording…',
+    '사진 고르는 중 ': 'Picking photos ',
+    '1분쯤 걸릴 수 있어요. 다 고르면 저절로 닫히니 앱을 끄지 말고 기다려 주세요.': 'This can take about a minute. It closes by itself when done — please keep the app open.',
     '한국어': '한국어'
   });
   try { _i18nSubKeys = null; } catch (e) {}
