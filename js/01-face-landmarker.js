@@ -610,6 +610,24 @@ function getViewYawDeg(angle){
 }
 function _rawViewYawDeg(angle){
   const { tier, lm, cap } = getViewPoseSource(angle);
+  /* (2026-12-19) 옆 사진: 얼굴이 잡혀도 포즈(코·귀)와 PnP가 크게 다르면 포즈 — 사용자: "아이패드에서는 제 각도로 넣고 얼굴을 버렸나봐"
+     완전한 옆얼굴은 MediaPipe 얼굴 메쉬가 60° 언저리 얼굴로 읽어 PnP가 56°/−61°(실제 ≈90°)로 나옴. 노트북은 얼굴이 잡혀 PnP,
+     iPad는 얼굴을 못 잡아 아래 포즈 폴백 → iPad만 꼬리·헐이 맞았던 이유. 포즈가 또렷(보임 ≥ minVis)하고 같은 부호이며 diffDeg 넘게 다르면 포즈.
+     얼굴 측면 보정은 12a FACE_YAW_FIT.gate가 알아서 뺌(점이 이 각도와 안 맞으므로). 끄기 SIDE_POSE_YAW.overPnp=false */
+  if(tier === 'pnp' && (angle === 'left' || angle === 'right') && SIDE_POSE_YAW.on && SIDE_POSE_YAW.overPnp !== false){
+    try{
+      const me = _sidePoseRec(angle), pnp = lm.poseYawDeg;
+      if(me && isFinite(pnp) && me.vis >= (SIDE_POSE_YAW.minVis || 0.8) && Math.sign(me.deg) === Math.sign(pnp)
+         && Math.abs(Math.abs(me.deg) - Math.abs(pnp)) > (SIDE_POSE_YAW.diffDeg || 20)){
+        const deg = Math.sign(me.deg) * Math.min(SIDE_POSE_YAW.maxDeg, Math.abs(me.deg));
+        if(SIDE_POSE_YAW._ovK !== angle + '|' + deg.toFixed(1)){ SIDE_POSE_YAW._ovK = angle + '|' + deg.toFixed(1);
+          try{ console.log('[각도 포즈>PnP] ' + angle + ' PnP ' + pnp.toFixed(1) + '° vs 포즈 ' + me.deg.toFixed(1) + '°(' + me.how + ' · 보임 ' + me.vis.toFixed(2) + ') → <b>' + deg.toFixed(1) + '°</b> (끄기 SIDE_POSE_YAW.overPnp=false)'); }catch(e){} }
+        (SIDE_POSE_YAW.overUsed || (SIDE_POSE_YAW.overUsed = {}))[angle] = deg;
+        return deg;
+      }
+      if(SIDE_POSE_YAW.overUsed) delete SIDE_POSE_YAW.overUsed[angle];
+    }catch(e){FALLBACK.err('01:overPnp',e)}
+  }
   if(tier === 'pnp') return lm.poseYawDeg;
   if(tier === 'approx'){ FALLBACK.hit('각도', angle + ' yaw 근사(비율)', 'PnP 실측 없음 → 랜드마크 좌우 비율 ×90° = ' + (lm.yaw*90).toFixed(1) + '°'); return lm.yaw * 90; }
   if(tier === 'live'){ FALLBACK.hit('각도', angle + ' yaw 촬영 시점 라이브값', '저장된 사진에서 못 잼 → 셔터 누를 때 실시간 포즈 ' + Number(cap.yawDeg).toFixed(1) + '°'); return cap.yawDeg; }

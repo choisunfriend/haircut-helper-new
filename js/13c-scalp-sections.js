@@ -1384,6 +1384,12 @@ const HAIR_HULL_FIT = {
      끝 방향·조각 시작 방향·사이 틈 방향이 서로 stitchDot 넘게 같은 쪽일 때. 조각이 붙으면 그 끝이 새 tip → 다음 조각도 이어짐.
      한 tip엔 한 조각만(가장 가깝고 방향 맞는 것). 그래도 못 붙인 조각만 dropRootless로 버림. 끄기 HAIR_HULL_FIT.stitch=false */
   stitch: true, stitchCm: 2.5, stitchDot: 0.5,
+  /* (2026-12-19) 있는 그대로 — 한 끝에 여러 조각(갈래) · 아주 가까우면 꺾여도 이음.
+     사진(묶은 머리 4장): 위에서 내려온 가닥 끝 몇 개에 그 아래 수십 조각이 모이는데 "한 tip엔 한 조각"이라 하나만 붙고,
+     모이는 자리에서 결이 90° 가까이 꺾여(dot≈0 < stitchDot) 나머지 7317가닥이 뿌리 없음으로 버려졌음.
+     stitchShare: 이미 쓴 끝에도 붙임 — 그 가닥의 원래 몸통(이어 붙이기 전)을 복제해 새 가닥으로(갈래) · 끝당 최대 stitchShareMax.
+     stitchTurnCm: 틈이 이보다 짧으면 방향 검사 안 함(한 점에서 꺾이는 자리). 끄기 stitchShare=false · stitchTurnCm=0 */
+  stitchShare: true, stitchShareMax: 12, stitchTurnCm: 0.6,
   dzMax: 2.5,   // (12-06b) 이웃 점 깊이 차 ≤ 사진 속 거리 × 이 값 + 0.2cm
   center: true, centerMaxResCm: 1.5, centerTailK: 0.4, centerMinViews: 3, centerMaxShiftCm: 4,
   sideDepthOnly: true, sideDepthCapW: 3.0,   // (12-07) 평활 뒤 감쌈 — 옆 관측은 깊이만(폭 안 키움) · (12-07b) 상한 1.5 → 3.0(아래 depthCapW와 같게)
@@ -2266,7 +2272,7 @@ function buildHairStrandsFromPaths(){
                     yaw:vv.pose.yaw, pitch:vv.pose.pitch, roll:vv.pose.roll };
   });
   let total = 0, _dzClamp = 0, _smoothN = 0, _topClamp = 0, _rootless = 0;
-  const _rootlessBy = {}, _stitchBy = {}; let _stitched = 0;
+  const _rootlessBy = {}, _stitchBy = {}; let _stitched = 0, _stitchBr = 0, _stitchTurn = 0;
   jobs.forEach(job=>{
     const angle = job.angle;
     const v = job.v;
@@ -2294,23 +2300,48 @@ function buildHairStrandsFromPaths(){
       const dirAt = (P, fromEnd)=>{ const n = P.length, k = Math.min(n - 1, 3);
         return fromEnd ? unit(P[n-1].x - P[n-1-k].x, P[n-1].y - P[n-1-k].y) : unit(P[k].x - P[0].x, P[k].y - P[0].y); };
       const maxPx = (HAIR_HULL_FIT.stitchCm / _cmU) / Math.max(v.s, 1e-9), dotMin = HAIR_HULL_FIT.stitchDot;
+      const turnPx = ((HAIR_HULL_FIT.stitchTurnCm || 0) / _cmU) / Math.max(v.s, 1e-9);
+      const share = HAIR_HULL_FIT.stitchShare !== false, shareMax = HAIR_HULL_FIT.stitchShareMax || 12;
       const chains = [], frags = [];
       v.rec.strands.forEach(st=>{ const P = ptsOf(st); if(!P || P.length < 2) return;
-        const e = { st, P: P.slice(), cols: st.colors && st.colors.length > 1 ? st.colors.slice() : null, used: false };
+        const e = { st, P: P.slice(), cols: st.colors && st.colors.length > 1 ? st.colors.slice() : null, used: false, n0: P.length, c0: 0, nBr: 0 };
+        if(e.cols) e.c0 = e.cols.length;
         (isRootless2D(P[0]) ? frags : chains).push(e); });
       frags.sort((a, b2)=>a.P[0].y - b2.P[0].y);       // 위에서 시작한 조각부터 — 이어진 끝이 다음 조각을 받게
-      let nSt = 0;
+      let nSt = 0, nBr = 0, nTurn = 0;
       frags.forEach(fr=>{
-        const s0 = fr.P[0], fd = dirAt(fr.P, false); let best = null, bestSc = Infinity;
-        chains.forEach(ch=>{ if(ch.used) return; const tp = ch.P[ch.P.length-1], dx = s0.x - tp.x, dy = s0.y - tp.y, d = Math.hypot(dx, dy);
-          if(d > maxPx) return; const td = dirAt(ch.P, true), cd = td[0]*fd[0] + td[1]*fd[1]; if(cd < dotMin) return;
-          if(d > 2){ const g = unit(dx, dy); if(g[0]*td[0] + g[1]*td[1] < dotMin || g[0]*fd[0] + g[1]*fd[1] < dotMin) return; }
-          const sc = d * (2 - cd); if(sc < bestSc){ bestSc = sc; best = ch; } });
+        const s0 = fr.P[0], fd = dirAt(fr.P, false); let best = null, bestSc = Infinity, bestTurn = false;
+        chains.forEach(ch=>{
+          if(ch.used && (!share || ch.nBr >= shareMax)) return;
+          /* 이미 쓴 끝이면 원래 끝(이어 붙이기 전 n0)에서 갈라진다 */
+          const P = ch.used ? ch.P.slice(0, ch.n0) : ch.P;
+          const tp = P[P.length-1], dx = s0.x - tp.x, dy = s0.y - tp.y, d = Math.hypot(dx, dy);
+          if(d > maxPx) return;
+          const td = dirAt(P, true), cd = td[0]*fd[0] + td[1]*fd[1];
+          const turn = d <= turnPx;            // 한 점에서 꺾이는 자리 — 방향 안 봄
+          if(!turn){
+            if(cd < dotMin) return;
+            if(d > 2){ const g = unit(dx, dy); if(g[0]*td[0] + g[1]*td[1] < dotMin || g[0]*fd[0] + g[1]*fd[1] < dotMin) return; }
+          }
+          const sc = d * (2 - Math.max(cd, turn ? 0 : cd)) * (ch.used ? 1.5 : 1);   // 안 쓴 끝을 먼저
+          if(sc < bestSc){ bestSc = sc; best = ch; bestTurn = turn && cd < dotMin; } });
         if(!best) return;
-        best.P = best.P.concat(fr.P);
-        if(best.cols && fr.cols) best.cols = best.cols.concat(fr.cols);
+        if(!best.used){
+          best.P = best.P.concat(fr.P);
+          if(best.cols && fr.cols) best.cols = best.cols.concat(fr.cols);
+          best.used = true;
+        } else {
+          /* 갈래 — 원래 몸통 복제 + 이 조각. 새 가닥이라 다음 조각의 끝도 된다 */
+          const br = { st: best.st, P: best.P.slice(0, best.n0).concat(fr.P),
+            cols: best.cols && fr.cols ? best.cols.slice(0, best.c0).concat(fr.cols) : null,
+            used: false, n0: 0, c0: 0, nBr: 0 };   // 새 가닥 — 이 끝에 다음 조각이 이어질 수 있음
+          br.n0 = br.P.length; if(br.cols) br.c0 = br.cols.length;
+          chains.push(br); best.nBr++; nBr++;
+        }
+        if(bestTurn) nTurn++;
         fr.used = true; nSt++;
       });
+      _stitchBr += nBr; _stitchTurn += nTurn;
       recStrands = chains.map(ch=>Object.assign({}, ch.st, { pts: ch.P, fine: null, colors: ch.cols || ch.st.colors }))
         .concat(frags.filter(fr=>!fr.used).map(fr=>fr.st));
       _stitched += nSt; _stitchBy[angle] = nSt;
@@ -2637,7 +2668,7 @@ function buildHairStrandsFromPaths(){
       + '\n    두피 면적 ' + sectionAreaShare().map(r => r[0] + ' ' + r[1] + '%').join(' · '));
   }
   console.log('[3D] 헐 기반 옮기기:', total, '가닥 (실측 뷰:', names.join(','),
-    '/ 거울 채움:', jobs.filter(j=>j.mirrored).map(j=>j.angle).join(',') || '없음', ')' + ' · 헐 꼭대기로 누른 점 ' + _topClamp + '(끄기 HAIR_TOP_CAP.clampPts=false) · 깊이 끊김 이어 붙인 점 ' + _dzClamp + '(이웃 점 깊이 차 ≤ 사진 거리×' + HAIR_HULL_FIT.dzMax + '+0.2cm · 끄기 HAIR_HULL_FIT.dzMax=0) · 끊긴 조각 이어 붙임 ' + _stitched + '(' + Object.keys(_stitchBy).map(k=>k+' '+_stitchBy[k]).join(', ') + ' · 끄기 HAIR_HULL_FIT.stitch=false) · 뿌리 없어 버린 가닥 ' + _rootless + '(' + Object.keys(_rootlessBy).map(k=>k+' '+_rootlessBy[k]).join(', ') + ' · 끄기 HAIR_HULL_FIT.dropRootless=false) · 잔떨림 편 가닥 ' + _smoothN + '(σ 전체 ' + HAIR_HULL_FIT.smoothCm + 'cm · 깊이 ' + HAIR_HULL_FIT.smoothDepthCm + 'cm · 끄기 HAIR_HULL_FIT.smoothCm=0/.smoothDepthCm=0)');
+    '/ 거울 채움:', jobs.filter(j=>j.mirrored).map(j=>j.angle).join(',') || '없음', ')' + ' · 헐 꼭대기로 누른 점 ' + _topClamp + '(끄기 HAIR_TOP_CAP.clampPts=false) · 깊이 끊김 이어 붙인 점 ' + _dzClamp + '(이웃 점 깊이 차 ≤ 사진 거리×' + HAIR_HULL_FIT.dzMax + '+0.2cm · 끄기 HAIR_HULL_FIT.dzMax=0) · 끊긴 조각 이어 붙임 ' + _stitched + '(' + Object.keys(_stitchBy).map(k=>k+' '+_stitchBy[k]).join(', ') + ' · 그중 갈래 ' + _stitchBr + ' · 꺾임 이음 ' + _stitchTurn + ' · 끄기 HAIR_HULL_FIT.stitch=false · 갈래 .stitchShare=false · 꺾임 .stitchTurnCm=0) · 뿌리 없어 버린 가닥 ' + _rootless + '(' + Object.keys(_rootlessBy).map(k=>k+' '+_rootlessBy[k]).join(', ') + ' · 끄기 HAIR_HULL_FIT.dropRootless=false) · 잔떨림 편 가닥 ' + _smoothN + '(σ 전체 ' + HAIR_HULL_FIT.smoothCm + 'cm · 깊이 ' + HAIR_HULL_FIT.smoothDepthCm + 'cm · 끄기 HAIR_HULL_FIT.smoothCm=0/.smoothDepthCm=0)');
   /* [진단] 결 정렬이 <b>실제로</b> 먹었는지. 이 숫자가 0이면 필드는 만들어졌는데
      가닥이 필드가 없는 자리(정수리 극/실루엣 밖)만 지나갔다는 뜻이고, 평균
      꺾임이 0.1° 수준이면 gain을 올려야 한다. 조용히 아무 일도 안 일어나는 게
