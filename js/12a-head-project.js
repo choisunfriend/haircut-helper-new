@@ -1798,6 +1798,7 @@ function buildProceduralHead(skinColorCss){ // faceMetrics 인자 제거 — 내
                 ? HAIR_SCALP3D.drawInset : 1);
   const headGeo = new THREE.SphereGeometry(1, 96, 72);   // (2026-09-16 2차) 48×36 → 96×72 — 오목한 얼굴 밑에서 삼각형이 뚫고 나오지 않게(FACE_SCALP_CONFORM)
   paintScalpFromPhoto(headGeo, skull, kIn, headMat);
+  try{ if(typeof GNM_SKULL !== 'undefined') GNM_SKULL.shapeHead(headGeo); }catch(e){FALLBACK.err('12a:gnm',e)}   // (2026-12-25) 뒤통수·목덜미 굴곡(65-gnm-skull.js)
   const headMesh = new THREE.Mesh(headGeo, headMat);
   headMesh.scale.set(skull.a*kIn, skull.b*kIn, skull.c*kIn);
   headMesh.position.set(0, 0.15, 0);

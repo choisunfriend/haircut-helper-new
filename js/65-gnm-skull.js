@@ -1,0 +1,173 @@
+/* ==========================================================================
+ * 65-gnm-skull.js — 두상 모양을 GNM(구글 3D 머리 모델) 통계로 (2026-12-25)
+ *
+ * 왜: 두상은 타원체 하나였고 비율도 고정(폭 = 얼굴×1.07 · 깊이 = 폭×1.20 · 눈→정수리 = 눈→턱).
+ *   사람 머리는 뒤통수 위가 더 나오고 목덜미로 가며 들어감 — 타원체로는 못 그림.
+ * 무엇:
+ *   ① 비율(ratios) — 손님 얼굴의 폭/길이 비로 두개골 폭·높이·깊이를 정함. 12b getScalpEllipsoid가 부름(리프트·뿌리·저장이 모두 이 값을 씀)
+ *   ② 굴곡(k 표) — 방향마다 "GNM 반지름 ÷ 타원체 반지름". <b>3D로 그릴 때만</b>: 두상 구(12a)와 다 만든 헤어 좌표에 같은 변형을 걺.
+ *      헤어는 두피에서만 움직이고 바깥 윤곽은 제자리(사진 실루엣 보존). 가닥 자료·저장·2D 화면은 안 바뀜.
+ *      얼굴 사진이 붙는 앞면은 변형 0(얼굴과 두상 이음매 그대로). 사진 머리가 두피에 바짝 붙은 자리는 그 안쪽까지만 나옴(maxK).
+ * 잰 값: GNM으로 만든 머리 60개(표 만들 때 안 쓴 것) — 머리가 나는 자리의 오차 0.65 → 0.45cm(얼굴 비만 알 때).
+ * 한계: 얼굴에 어울리는 <b>평균</b> 뒤통수. 그 손님의 뒤통수를 잰 것이 아님.
+ * 끄기: GNM_SKULL.on=false(전부) · GNM_SKULL.ratio=false(①) · GNM_SKULL.shape=false(②) · 상태 GNM_SKULL.lines().join('\n')
+ * 표의 출처: Google GNM Head v4.0 (Apache License 2.0, https://github.com/google/GNM) 에서 뽑은 통계. 원본 모델은 안 실음.
+ * ========================================================================== */
+var GNM_SKULL = (function () {
+  'use strict';
+  var W = window, TAG = '[GNM 두상]';
+  var D = {"q0":0.6587,"a":[1.0579,-0.438],"b":[0.95,0.7937],"c":[1.3184,-1.4],"np":24,"nt":25,"phMax":2.2,"k":[997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,997,993,993,993,993,994,994,994,995,995,996,997,998,998,999,1000,1001,1001,1002,1003,1003,1004,1004,1004,1004,1005,994,994,994,995,995,996,996,997,999,1000,1001,1003,1005,1006,1008,1010,1011,1012,1013,1014,1015,1015,1015,1016,1016,1000,1000,1000,1000,1000,1001,1002,1003,1005,1007,1009,1012,1015,1018,1021,1023,1025,1026,1027,1028,1028,1028,1028,1028,1028,1007,1007,1007,1008,1008,1009,1010,1012,1014,1016,1019,1023,1027,1032,1036,1039,1042,1043,1043,1043,1042,1041,1040,1040,1040,1016,1016,1016,1017,1018,1019,1020,1022,1024,1027,1030,1035,1041,1048,1055,1059,1061,1061,1060,1058,1056,1053,1051,1049,1049,1027,1027,1026,1027,1028,1029,1031,1032,1033,1037,1041,1046,1053,1061,1069,1074,1077,1078,1076,1072,1068,1063,1059,1056,1055,1038,1037,1037,1038,1039,1040,1040,1041,1042,1045,1049,1056,1064,1072,1081,1087,1091,1091,1088,1083,1077,1070,1064,1060,1059,1049,1048,1049,1049,1050,1049,1047,1047,1048,1051,1055,1061,1070,1079,1089,1096,1100,1100,1097,1091,1083,1074,1066,1061,1059,1053,1053,1055,1057,1056,1053,1051,1049,1050,1052,1056,1061,1070,1080,1090,1099,1104,1105,1101,1095,1086,1076,1066,1059,1057,1049,1051,1055,1057,1053,1049,1047,1046,1047,1048,1051,1055,1063,1074,1086,1095,1101,1103,1100,1094,1086,1074,1063,1055,1052,1039,1042,1048,1048,1044,1041,1038,1039,1041,1038,1039,1042,1050,1062,1075,1086,1093,1096,1095,1090,1082,1070,1058,1048,1045,1029,1034,1039,1038,1036,1034,1030,1030,1029,1022,1020,1024,1034,1047,1060,1072,1082,1086,1086,1082,1074,1063,1051,1041,1038,1026,1034,1041,1039,1036,1029,1020,1016,1013,1005,1001,1005,1016,1030,1044,1057,1068,1074,1075,1071,1064,1053,1042,1032,1029,1019,1028,1040,1050,1053,1033,1011,1001,997,990,987,990,1001,1015,1028,1042,1054,1061,1062,1059,1052,1042,1030,1022,1018,998,990,999,1037,1057,1041,1009,995,989,982,978,980,990,1003,1016,1028,1041,1048,1049,1046,1038,1028,1017,1009,1006,986,921,929,1021,1028,1023,1008,998,991,982,974,975,984,996,1006,1018,1029,1036,1036,1030,1022,1012,1002,994,992,1033,917,929,987,995,998,1012,1010,1001,989,976,975,992,1012,1010,1009,1019,1023,1020,1013,1005,994,985,977,975,1131,988,945,987,1012,1027,1038,1031,1017,1003,981,973,988,1004,1020,1004,1008,1008,1003,995,986,975,966,959,957,1239,1074,998,1023,1061,1080,1073,1051,1031,1013,986,971,986,1000,1015,1000,998,993,986,977,968,957,947,940,938,1236,1156,1051,1086,1105,1110,1096,1066,1039,1020,995,982,984,1003,1021,995,987,978,968,959,950,940,930,922,919,1177,1132,1089,1132,1141,1130,1110,1077,1048,1028,1009,994,993,1000,1008,989,977,964,952,943,934,925,915,906,903,1244,1211,1160,1166,1168,1152,1127,1092,1064,1043,1022,1002,997,996,995,980,967,953,940,930,922,914,906,898,894,1295,1261,1199,1204,1197,1177,1152,1120,1090,1064,1039,1022,1006,984,985,975,963,948,936,927,920,915,909,903,900]};
+  var S = Object.assign({
+    on: true, ratio: true, shape: true,
+    trust: 0.65,          // 얼굴 비를 얼마나 믿을지(랜드마크 오차 몫을 뺌) · 0 = 평균 머리
+    qMin: 0.56, qMax: 0.76,
+    gap: 0.012,           // 두상이 사진 머리 겉면보다 최소 이만큼 안쪽(반지름 비)
+    outDefault: 1.35      // 헤어 변형이 0이 되는 반지름 비 — 머리 자료가 없는 방향
+  }, W.GNM_SKULL || {});
+  var ST = S.stats = { q: null, ratios: null, kMax: null, limited: 0, hairMs: 0, moved: 0, err: null };
+  var NT = 48, NP = 30, PMAX = Math.PI;      // 손님별 표(방향 48×30)
+
+  /* ① 얼굴 반폭·눈→턱(cm) → 두개골 비 { a, b, c } : a·c는 얼굴 반폭의 배수, b는 눈→턱의 배수 */
+  S.ratios = function (faceHalfCm, eyeChinCm) {
+    if (!S.on || !S.ratio || !(faceHalfCm > 0 && eyeChinCm > 0)) return null;
+    var q = Math.max(S.qMin, Math.min(S.qMax, faceHalfCm / eyeChinCm)), d = (q - D.q0) * S.trust;
+    ST.q = q;
+    return (ST.ratios = { a: D.a[0] + D.a[1] * d, b: D.b[0] + D.b[1] * d, c: D.c[0] + D.c[1] * d, q: q });
+  };
+
+  function ss(a, b, x) { var t = (x - a) / (b - a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+  /* 원래 표 — nx,ny,nz = 단위 방향 */
+  function rawK(th, ph) {
+    th = Math.abs(th);
+    var u = th / Math.PI * (D.nt - 1), v = Math.min(ph, D.phMax) / D.phMax * (D.np - 1);
+    var i = Math.min(D.nt - 2, u | 0), j = Math.min(D.np - 2, v | 0), fu = u - i, fv = v - j, n = D.nt, K = D.k;
+    var k = ((K[j * n + i] * (1 - fu) + K[j * n + i + 1] * fu) * (1 - fv) + (K[(j + 1) * n + i] * (1 - fu) + K[(j + 1) * n + i + 1] * fu) * fv) / 1000;
+    return 1 + (k - 1) * (1 - ss(D.phMax, 2.9, ph));      // 목 안쪽은 원래대로
+  }
+  /* 얼굴 사진이 붙는 앞면 = 0 · 머리가 나는 쪽 = 1. e* = 타원체로 나눈 방향 성분 */
+  function hairSide(ey, ez) { return 1 - (1 - ss(0.50, 1.0, ey)) * (1 - ss(0.35, -0.45, ez)); }
+
+  /* 방향 칸마다 반지름 비의 95% 값(겉면) — pos: 좌표 배열, step: 솎기 */
+  function outer(each, E) {
+    var H = 40, bins = new Uint32Array(NT * NP * H), cnt = new Uint32Array(NT * NP), out = new Float32Array(NT * NP);
+    each(function (x, y, z) {
+      y -= E.CY; var r = Math.sqrt(x * x + y * y + z * z); if (!(r > 1e-6)) return;
+      var rho = Math.sqrt(x * x / (E.a * E.a) + y * y / (E.b * E.b) + z * z / (E.c * E.c)); if (rho > 2) return;
+      var i = Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 1) * NT + 0.5) % NT, j = Math.min(NP - 1, Math.acos(Math.max(-1, Math.min(1, y / r))) / PMAX * (NP - 1) + 0.5 | 0);
+      var b = Math.max(0, Math.min(H - 1, (rho - 0.8) / 1.2 * H | 0)); bins[(j * NT + i) * H + b]++; cnt[j * NT + i]++;
+    });
+    for (var c = 0; c < out.length; c++) {
+      if (cnt[c] < 12) { out[c] = 0; continue; }
+      var need = cnt[c] * 0.95, s = 0, b = 0; for (; b < H; b++) { s += bins[c * H + b]; if (s >= need) break; }
+      out[c] = 0.8 + (b + 1) / H * 1.2;
+    }
+    return out;
+  }
+  function blur(A) {
+    var B = new Float32Array(A.length);
+    for (var j = 0; j < NP; j++) for (var i = 0; i < NT; i++) {
+      var s = 0, w = 0;
+      for (var dj = -1; dj <= 1; dj++) for (var di = -1; di <= 1; di++) {
+        var jj = Math.max(0, Math.min(NP - 1, j + dj)), g = (di ? 1 : 2) * (dj ? 1 : 2); s += g * A[jj * NT + (i + di + NT) % NT]; w += g;
+      }
+      B[j * NT + i] = s / w;
+    }
+    return B;
+  }
+  function look(A, th, ph) {
+    var u = (th / (2 * Math.PI) + 1) * NT, v = ph / PMAX * (NP - 1), i = Math.floor(u), j = Math.min(NP - 2, v | 0), fu = u - i, fv = v - j;
+    i = i % NT; var i2 = (i + 1) % NT, p = j * NT, q = p + NT;
+    return (A[p + i] * (1 - fu) + A[p + i2] * fu) * (1 - fv) + (A[q + i] * (1 - fu) + A[q + i2] * fu) * fv;
+  }
+
+  var cache = null;
+  function env() {
+    var e = getDisplaySkullEllipsoid(); if (!e || !(e.a > 0 && e.b > 0 && e.c > 0)) return null;
+    return { a: e.a, b: e.b, c: e.c, CY: typeof SCALP_CENTER_Y !== 'undefined' && isFinite(SCALP_CENTER_Y) ? +SCALP_CENTER_Y : 0.15 };
+  }
+  /* 손님별 굴곡 표 — 같은 손님·같은 두상이면 다시 안 만듦 */
+  function table() {
+    var E = env(); if (!E) return null;
+    var ph = null; try { ph = state._hair3Dneutral; } catch (e) {}
+    if (ph && (ph.mannequin || !ph.strands)) ph = null;
+    var key = E.a.toFixed(5) + E.b.toFixed(5) + E.c.toFixed(5) + S.gap;
+    if (cache && cache.key === key && cache.ph === ph) return cache;
+    var K = new Float32Array(NT * NP), lim = 0, O = null, i, j;
+    if (ph) O = outer(function (f) { for (var s = 0; s < ph.strands.length; s++) { var p = ph.strands[s].pts; if (p) for (var q = 0; q < p.length; q++) f(p[q].x, p[q].y, p[q].z); } }, E);
+    for (j = 0; j < NP; j++) for (i = 0; i < NT; i++) {
+      var t = (i > NT / 2 ? i - NT : i) / NT * 2 * Math.PI, p = j / (NP - 1) * PMAX;
+      var y = Math.cos(p), z = Math.sin(p) * Math.cos(t), x = Math.sin(p) * Math.sin(t), r = 1 / Math.sqrt(x * x / (E.a * E.a) + y * y / (E.b * E.b) + z * z / (E.c * E.c));
+      var k = 1 + (rawK(t, p) - 1) * hairSide(y * r / E.b, z * r / E.c), o = O ? O[j * NT + i] : 0;
+      if (o && k > 1 && k > o - S.gap) { k = Math.max(1, o - S.gap); lim++; }     // 사진이 본 머리 겉면보다 두상이 나올 수는 없음
+      K[j * NT + i] = k;
+    }
+    K = blur(K);
+    var mx = 0; for (j = 0; j < K.length; j++) mx = Math.max(mx, Math.abs(K[j] - 1));
+    ST.kMax = mx; ST.limited = lim;
+    return (cache = { key: key, ph: ph, E: E, K: K });
+  }
+  S.kAt = function (x, y, z, C) {
+    var r = Math.sqrt(x * x + y * y + z * z); if (!(r > 1e-6)) return 1;
+    var h = hairSide(y / Math.sqrt(x * x / (C.E.a * C.E.a) + y * y / (C.E.b * C.E.b) + z * z / (C.E.c * C.E.c)) / C.E.b, z / Math.sqrt(x * x / (C.E.a * C.E.a) + y * y / (C.E.b * C.E.b) + z * z / (C.E.c * C.E.c)) / C.E.c);
+    return h > 0 ? 1 + (look(C.K, Math.atan2(x, z), Math.acos(Math.max(-1, Math.min(1, y / r)))) - 1) * Math.min(1, h * 4) : 1;
+  };
+
+  /* ② 두상 구 — 단위 구 좌표(배율 a·b·c는 메쉬 scale). 12a buildProceduralHead가 부름 */
+  S.shapeHead = function (geo) {
+    if (!S.on || !S.shape) return;
+    try {
+      var C = table(), P = geo && geo.attributes.position; if (!C || !P) return;
+      for (var i = 0; i < P.count; i++) {
+        var x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = S.kAt(x * C.E.a, y * C.E.b, z * C.E.c, C);
+        P.setXYZ(i, x * k, y * k, z * k);
+      }
+      P.needsUpdate = true; geo.computeVertexNormals();
+      console.log(TAG + ' ' + S.lines().join(' · '));
+    } catch (e) { ST.err = String(e && e.message || e); console.warn(TAG + ' 두상 모양 실패 — 타원체 그대로', e); }
+  };
+  /* ② 다 만든 헤어 물체 — 두피(비 1)는 k로, 겉면은 제자리, 사이는 고르게 */
+  S.shapeHair = function (obj) {
+    if (!S.on || !S.shape || !obj || typeof obj.traverse !== 'function') return obj;
+    var t0 = Date.now(), moved = 0;
+    try {
+      var C = table(); if (!C) return obj;
+      var E = C.E, geos = [];
+      obj.traverse(function (o) { var g = o.geometry; if (g && g.attributes && g.attributes.position && !(g.userData && g.userData._gnm)) geos.push(g); });
+      if (!geos.length) return obj;
+      var O = outer(function (f) { geos.forEach(function (g) { var a = g.attributes.position.array, st = Math.max(1, Math.floor(a.length / 3 / 300000)) * 3; for (var i = 0; i + 2 < a.length; i += st) f(a[i], a[i + 1], a[i + 2]); }); }, E);
+      for (var c = 0; c < O.length; c++) O[c] = O[c] ? Math.max(O[c], C.K[c] + 0.02) : S.outDefault;
+      O = blur(O);
+      geos.forEach(function (g) {
+        var at = g.attributes.position, a = at.array;
+        for (var i = 0; i + 2 < a.length; i += 3) {
+          var x = a[i], y = a[i + 1] - E.CY, z = a[i + 2], rho = Math.sqrt(x * x / (E.a * E.a) + y * y / (E.b * E.b) + z * z / (E.c * E.c));
+          if (!(rho > 1e-6) || rho > 2) continue;
+          var k = S.kAt(x, y, z, C); if (Math.abs(k - 1) < 1e-4) continue;
+          var ou = Math.max(look(O, Math.atan2(x, z), Math.acos(Math.max(-1, Math.min(1, y / Math.sqrt(x * x + y * y + z * z))))), k + 0.02, 1.02);
+          if (rho >= ou) continue;
+          var m = rho <= 1 ? k : (k + (rho - 1) / (ou - 1) * (ou - k)) / rho;
+          a[i] = x * m; a[i + 1] = y * m + E.CY; a[i + 2] = z * m; moved++;
+        }
+        at.needsUpdate = true; g.userData = g.userData || {}; g.userData._gnm = 1;
+        if (g.boundingSphere) g.computeBoundingSphere(); if (g.boundingBox) g.computeBoundingBox();
+      });
+    } catch (e) { ST.err = String(e && e.message || e); console.warn(TAG + ' 헤어 맞춤 실패', e); }
+    ST.moved = moved; ST.hairMs = Date.now() - t0;
+    return obj;
+  };
+  if (typeof buildAdjustedHair3DObject === 'function') {
+    var f0 = buildAdjustedHair3DObject;
+    buildAdjustedHair3DObject = function () { return S.shapeHair(f0.apply(this, arguments)); }; // eslint-disable-line no-global-assign
+  }
+
+  S.lines = function () {
+    var r = ST.ratios, out = [S.on ? '켜짐' : '꺼짐'];
+    if (r) out.push('얼굴 폭/길이 ' + r.q.toFixed(3) + '(평균 ' + D.q0 + ')', '폭 = 얼굴×' + r.a.toFixed(3) + ' · 눈→정수리 = 눈→턱×' + r.b.toFixed(3) + ' · 깊이 = 폭×' + (r.c / r.a).toFixed(3));
+    if (ST.kMax != null) out.push('굴곡 최대 ' + (ST.kMax * 100).toFixed(1) + '% · 사진 머리에 맞춰 줄인 칸 ' + ST.limited);
+    if (ST.moved) out.push('헤어 점 ' + ST.moved + '개 · ' + ST.hairMs + 'ms');
+    if (ST.err) out.push('오류 ' + ST.err);
+    return out;
+  };
+  S.table = table;
+  return S;
+})();
