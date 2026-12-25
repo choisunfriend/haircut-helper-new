@@ -582,23 +582,23 @@ SIDE_POSE_YAW.yawFor = function(angle, measuredYawOf){
   }
   if(Math.sign(me.deg) !== sign){ SIDE_POSE_YAW._note = angle + ' 포즈 ' + me.deg.toFixed(1) + '° — 슬롯 방향과 반대 · 안 믿음'; return null; }
   const deg = sign * Math.max(SIDE_POSE_YAW.minDeg, Math.min(SIDE_POSE_YAW.maxDeg, Math.abs(me.deg) * k));
-  const key = angle + '|' + deg.toFixed(1);
-  if(SIDE_POSE_YAW._k !== key){
-    SIDE_POSE_YAW._k = key;
+  if(yawLogNew('pose', angle, deg.toFixed(1))){
     const mir = (typeof oy === 'number') ? (-oy).toFixed(1) + '°' : '없음';
     try{ console.log('[각도 포즈] ' + angle + ' 얼굴 실측 없음 → 포즈 ' + me.deg.toFixed(1) + '° × ' + k.toFixed(2) + ' = <b>' + deg.toFixed(1) + '°</b> (' + note + ' · 거울이었다면 ' + mir + ' · 끄기 SIDE_POSE_YAW.on=false)'); }catch(e){FALLBACK.err('01:588',e)}
   }
   SIDE_POSE_YAW.used[angle] = { deg, k, pose: me.deg, note };
   return deg;
 };
+/* (2026-12-25) 각도 로그는 (종류·사진)마다 값이 바뀔 때만 — 마지막 값 하나를 좌·우가 같이 써서 번갈아 부를 때마다 다시 찍히던 것 */
+var _yawLog = {};
+function yawLogNew(kind, angle, val){ const k = kind + '|' + angle; if(_yawLog[k] === val) return false; _yawLog[k] = val; return true; }
 const POSE_YAW_FIX = { on: false, from: 'nose' };   // 'nose'(랜드마크 실측) | 'gain'(상수배)
 function getViewYawDeg(angle){
   const raw = _rawViewYawDeg(angle);
   if(!POSE_YAW_FIX.on) return raw;
   if(typeof correctedViewYawDeg !== 'function') return raw;
   const fixed = correctedViewYawDeg(raw, angle, POSE_YAW_FIX.from);
-  if(fixed !== raw && POSE_YAW_FIX._k !== angle + '|' + fixed){
-    POSE_YAW_FIX._k = angle + '|' + fixed;
+  if(fixed !== raw && yawLogNew('fix', angle, fixed)){
     console.log(...gyeolBoldArgs(['[포즈 보정·출처] ' + angle + ': yaw ' + raw.toFixed(1) + '° → ' + fixed.toFixed(1) + '°'
       + '\n    이 값은 <b>리프트·되쏘기·두상 치수</b>가 같이 씁니다 — 전단은 안 생기지만'
       + ' getHeadEllipsoid의 a(폭)·c(깊이)가 같이 움직입니다.'
@@ -620,7 +620,7 @@ function _rawViewYawDeg(angle){
       if(me && isFinite(pnp) && me.vis >= (SIDE_POSE_YAW.minVis || 0.8) && Math.sign(me.deg) === Math.sign(pnp)
          && Math.abs(Math.abs(me.deg) - Math.abs(pnp)) > (SIDE_POSE_YAW.diffDeg || 20)){
         const deg = Math.sign(me.deg) * Math.min(SIDE_POSE_YAW.maxDeg, Math.abs(me.deg));
-        if(SIDE_POSE_YAW._ovK !== angle + '|' + deg.toFixed(1)){ SIDE_POSE_YAW._ovK = angle + '|' + deg.toFixed(1);
+        if(yawLogNew('ov', angle, deg.toFixed(1))){
           try{ console.log('[각도 포즈>PnP] ' + angle + ' PnP ' + pnp.toFixed(1) + '° vs 포즈 ' + me.deg.toFixed(1) + '°(' + me.how + ' · 보임 ' + me.vis.toFixed(2) + ') → <b>' + deg.toFixed(1) + '°</b> (끄기 SIDE_POSE_YAW.overPnp=false)'); }catch(e){} }
         (SIDE_POSE_YAW.overUsed || (SIDE_POSE_YAW.overUsed = {}))[angle] = deg;
         return deg;

@@ -499,6 +499,13 @@ function getScalpEllipsoid(){
   try{ const fm = getFaceMetrics(); const eyeToChin = 0.70 * (fm.heightFactor || 1);
        if(eyeToChin > 0){ b = eyeToChin; srcB = '눈→턱 자'; } }catch(err){FALLBACK.err('12b:497',err)}
   if(srcB === '폴백') FALLBACK.hit('두상', '두개골 세로 = 헐×' + S.fallbackK, '눈→턱 자 실패');
+  /* (2026-12-25) 고정 비 대신 GNM 통계 — 이 손님 얼굴의 폭/길이 비로 폭·높이·깊이 비를 정함(65-gnm-skull.js). 끄기 GNM_SKULL.ratio=false */
+  let _gn = null;
+  try{ if(typeof GNM_SKULL !== 'undefined' && _faceA > 0 && srcB !== '폴백'){
+    const _r = faceRulerCmPerUnit(getFaceMetrics());
+    _gn = GNM_SKULL.ratios(_faceA * _r.x, b * _r.y);
+    if(_gn){ a = _faceA * _gn.a; b = b * _gn.b; src = '얼굴 실측×' + _gn.a.toFixed(2) + ' GNM'; srcB = '눈→턱 자×' + _gn.b.toFixed(2) + ' GNM'; }
+  } }catch(err){FALLBACK.err('12b:gnm',err)}
   // 두께 상·하한 — 헐을 뚫거나(역전) 너무 얇아지지 않게
   const cl = (v, hull)=> clamp(v, hull*(1 - S.maxThick), hull - S.minGap);
   /* (2026-11-09) 헤어 실루엣 폭이 얼굴 기반 두개골(얼굴 반폭 × skullPerFace)보다 좁으면 <b>두개골을 하한</b>으로 —
@@ -523,7 +530,7 @@ function getScalpEllipsoid(){
      지금: c = a × skullDepthPerWidth(1.20 — 사람 두개골 깊이/폭, 위 [두개골 자 대조]의 참고 18.25 ÷ 15.2). 가로 a가 이미 얼굴 실측 × 해부 비(skullPerFace)이므로 같은 종류의 자.
        머리카락이 두상에 붙은 손님은 예전 비가 이미 ≈1.2라 거의 그대로(1515 남 1.20 · 9/14 여 16.8÷14.0=1.20).
      되돌리기 HAIR_SCALP3D.skullDepthPerWidth=null (예전: 헤어 형상 승계) */
-  const _dpw = (typeof S.skullDepthPerWidth === 'number' && S.skullDepthPerWidth > 0 && src !== '폴백') ? S.skullDepthPerWidth : null;
+  const _dpw = _gn ? _gn.c / _gn.a : (typeof S.skullDepthPerWidth === 'number' && S.skullDepthPerWidth > 0 && src !== '폴백') ? S.skullDepthPerWidth : null;
   const _cHair = a * (e.c / Math.max(1e-6, e.a));
   const c = cl(_dpw ? a * _dpw : _cHair, Math.max(eC, _dpw ? a * _dpw + S.minGap : 0));
   if(!_scalpLogged){

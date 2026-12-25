@@ -18,6 +18,7 @@ export const KEEP = [
   'index.html',
   'styles.css',
   'privacy_app.html',
+  'licenses/GNM-LICENSE.txt',   // (2026-12-25) GNM 통계표(65·66) — Apache 2.0 고지
 ];
 
 // 배포본에 절대 넣지 않는 것(참조가 보여도) — 개발·실험 페이지

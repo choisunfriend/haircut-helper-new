@@ -468,8 +468,16 @@ var SHOT360 = (function () {
        ④ 고친 각도로 정면·±45°·뒤·±90°·±135°를 고름(time6 대신 keep8). 돌아온 정면이 없으면 예전(time6) 그대로.
        끄기 SHOT360.loop=false · 자이로 끄기 SHOT360.gyro=false · 진단 state.shots360.loop */
     loop: true, gyro: true, stripDeg: 10, loopScaleMin: 0.8, loopScaleMax: 1.25,
-    /* (12-23 shake) 자이로(rotationRate)에서 부드러운 회전 흐름(0.4초 평균)을 뺀 나머지 = 손 떨림 세기. 단위가 기기마다 달라 이번 촬영의 평소(중앙값) 대비 배수로 씀.
-       평소의 shakeRel배보다 흔들리면 이미 찍힌 칸은 안 바꾸고, 빈 칸은 각도 창 끝 가까이 갈 때까지 기다림. 끄기 SHOT360.shake=false */
+    /* (2026-12-22 pc360) PC용 세트 — 사용자: "핸드폰에서 촬영하니까 미리 처리해두기 좋은 것들 … 처리하고 pc에서 작업할수 있도록"
+       켜면(주소 ?pc360=1 또는 SHOT360.pc=true) [시작]부터 [끝내기]까지 카메라 영상을 그대로 녹화(MediaRecorder — 폰 하드웨어 인코더, 앱 화면 부담 거의 없음)하고,
+       pcStripDeg° 돌 때마다 "녹화 몇 ms 시점에 폰 방향(deviceorientation alpha·beta·gamma + 화면 회전) · 방위 누적 · 자이로 회전량"만 숫자로 적음.
+       (12-22 pc360c) 사용자: "실제 촬영해보니까 끝내기가 안된다 … 아예 반응이 없어" — 예전엔 5°마다 2560px 프레임을 떠서 압축 → 화면 처리를 다 잡아먹어 터치가 안 먹힘.
+       이제 촬영 중엔 프레임을 하나도 안 뜸 · 프레임 추출은 PC(read_pc.py · ffmpeg)가 그 시점들로 영상에서 뽑음.
+       [끝내기] 후 [PC용 영상] · [PC용 정보] 두 파일을 받아 같은 폴더에 두고 PC 도구로. 평소에는 꺼짐(예전 그대로) */
+    pc: true, pcStripDeg: 5, pcBitrate: 30000000,   // (12-22 pc360d) 기본 켬
+    /* (12-23 shake) 사용자: "손에 들고 하니까 꽤 흔들린다 … 어떻게 보정보완할지" · "어차피 쓰일 수 있는거면 그렇게 하자"
+       자이로(rotationRate)에서 부드러운 회전 흐름(0.4초 평균)을 뺀 나머지 = 손 떨림 세기. 단위가 기기마다 달라 이번 촬영의 평소(중앙값) 대비 배수로 씀.
+       칸 사진: 평소의 shakeRel배보다 흔들리면 이미 찍힌 칸은 안 바꾸고, 빈 칸은 각도 창 끝 가까이 갈 때까지 기다림 · PC용: 20회/초 흔들림 기록 → PC가 덜 흔들린 프레임을 고름 */
     shake: true, shakeRel: 1.5,
     /* (11-16 loop2) ±45°도 얼굴로 잼 — 사용자: "+-45도는 얼굴로 재야지. 1차 센서각도 체크도 될거고"
        촬영 중 센서 |각도| sideSeekLo~Hi를 지나는 동안 얼굴 yaw가 ±45°에 가장 가까운 장을 바퀴·방향마다 둠.
@@ -487,9 +495,23 @@ var SHOT360 = (function () {
           쌓기는 hdSliceMs씩 끊어 뒤에서(링 화면 안 멈춤) · 밀린 일이 hdQueue개면 그 칸은 한 장 그대로 · [끝내기] 때 남은 건 바로 마무리.
        끄기 SHOT360.hd=false(조각 없음 = 예전 그대로) · 쌓기만 끄기 SHOT360.hdSr=1 · 진단 콘솔 "[360 촬영] 머리 조각" 줄 · state.shots360.frames[i].hd */
     hiVideo: true, videoW: 3840, videoH: 2160,
+    /* (12-25 shutter) 셔터를 짧게 고정해 번짐을 줄임 — 사용자: "한 바퀴를 35~40초로 천천히 돌기 → 사람들한테 이걸 강요할 수는 없어"
+       측정(12-25 의자, 24초에 한 바퀴): 연속 장 사이 이동 중앙 21px(4K) · 기록된 노출 25ms(1/40초)면 한 장에 8~9px 번짐. ISO는 55로 여유가 있었음.
+       shutter 목표 분모(120 = 1/120초, 국내 60Hz 조명의 깜빡임 주기와 같아 줄무늬가 안 생김) · 모자란 밝기는 ISO로(shutterIso까지) → 그래도 모자라면 shutterSlow(1/60초)까지
+       → 그래도 어두우면 자동 노출로 돌아감. 못 쓰는 기기(아이폰 등)는 예전 그대로 자동. 끄기 SHOT360.shutter=0 또는 주소 ?shutter=0 · 다른 값 ?shutter=200
+       결과는 PC용 정보 파일의 cam.shutter, 렌즈 이름은 cam.lens */
+    shutter: 120, shutterSlow: 60, shutterIso: 800,
     hd: true, hdSide: 0.46, hdUp: 0.25, hdDown: 2.1, hdMaxPx: 1500000, hdJpeg: 0.95,
     hdSr: 2, hdSrMin: 1.25, hdSrMaxPx: 3000000, hdBlock: 48, hdR1: 3, hdFlat: 1.5, hdRej: 1.6, hdLam: 0.08, hdQueue: 2, hdSliceMs: 10,
+    /* (12-23 post) 촬영 중에는 녹화 + 각도 기록만 — 사용자: "촬영부하때문에 처리한거야. 분석해줘" → "1번 처리해봐"
+       측정(4K 녹화 26.5초): 영상 4.2장/초 · 1초 넘는 공백 9번 · 화면 갱신 1.7회/초. 프레임 뜨기·연속프레임 받기/평균·머리 조각·얼굴 재기가 촬영과 같은 때 돌아서.
+       이제 [시작]~[끝내기]는 MediaRecorder 녹화와 각도 숫자(angLog)만. [끝내기] 뒤 카메라를 끄고 그 녹화를 다시 돌리며, 프레임마다 그 시각의 각도를 되돌려 놓고
+       예전과 <b>같은</b> 고르기(칸·띠·정면·±45°)와 겹치기·조각 쌓기를 함(pickAt). 겹치기는 그 칸을 지나간 뒤 마지막 후보만 한 번 → 원본 프레임이 메모리에 안 쌓임(많아야 3묶음).
+       postRate 다시 돌리는 배속 · postSlotMs 칸 근처에서 선명도를 재는 간격(영상 시간) · postRearDeg 띠 겹치기는 뒤쪽 5각도(±90·±135·180) ± 이만큼만.
+       postHdDeg 머리 조각 쌓기는 얼굴로 고른 정면·±45°와 뒤쪽 5각도(± 이만큼) 칸만 — 나머지 칸·띠는 조각 한 장 그대로(정리 시간의 절반이 쌓기).
+       못 쓰는 경우(녹화·requestVideoFrameCallback 없음 · 수동 찍기)는 예전처럼 촬영 중 처리. 끄기 SHOT360.post=false 또는 주소 ?post=0 */
     burstKeep: 0.6,   // (12-24 blur) edgeOf 참고
+    post: true, postRate: 2, postSlotMs: 80, postRearDeg: 15, postHdDeg: 12,
     /* (2026-11-29) 위 머리말 ①②③ */
     nearN: 5, nearStackBonus: 0.15, nearAnglePen: 0.3, faceBurst: true, stripBurst: true, stripBurstFrom: 70
   }, W.SHOT360 || {});
@@ -498,9 +520,9 @@ var SHOT360 = (function () {
   var DB = 'gyeol-shot360', STORE = 'sets', KEY = 'last';
   function now() { try { return performance.now(); } catch (e) { return Date.now(); } }
   function wrap(d) { d = ((d + 180) % 360 + 360) % 360 - 180; return d === -180 ? 180 : d; }
-  /* (12-23 toast) 사용자: "끝내기 버튼 원래 안먹게 되어 있는거 같아" — 앱 안내(#toast)는 z-index 50, 360 촬영 화면은 9998이라 촬영 중 안내가 전부 가려졌음
+  /* (12-22 toast) 사용자: "끝내기 버튼 원래 안먹게 되어 있는거 같아" — 앱 안내(#toast)는 z-index 50, 360 촬영 화면은 9998이라 촬영 중 안내가 전부 가려졌음
      ("사진이 모자랍니다"도 안 보여 버튼이 반응 없는 것처럼 보임) → 촬영 화면이 열려 있으면 그 위에 띄움 */
-  var ovToastEl = null, ovToastT = null, finishArmed = 0;
+  var ovToastEl = null, ovToastT = null;
   function toast(t) {
     try {
       if (ov && ov.parentNode) {
@@ -554,6 +576,12 @@ var SHOT360 = (function () {
   }
   Q.saveSet = function (set) { return idb('readwrite', function (s) { return s.put(set, KEY); }); };
   Q.loadSet = function () { return idb('readonly', function (s) { return s.get(KEY); }).catch(function () { return null; }); };
+  /* (2026-12-22 pc360) PC용 세트는 따로('pc' 키) — 앱 세트를 덮지 않음 */
+  /* (12-22 pc360d) 사용자: "나중에 동시에 켜는 상황일 수 있으니 아예 그렇게 테스트해보자" — 기본으로 켬(기존 8장 분석과 같이 돎). 끄기: 주소 ?pc360=0 또는 SHOT360.pc=false */
+  function pcOn() { try { if (/[?&]pc360=0\b/.test(location.search)) return false; } catch (e) {} return Q.pc !== false; }
+  Q.pcOn = pcOn;
+  Q.savePc = function (set) { return idb('readwrite', function (s) { return s.put(set, 'pc'); }); };
+  Q.loadPc = function () { return idb('readonly', function (s) { return s.get('pc'); }).catch(function () { return null; }); };
 
   /* ── 세트 → 기존 4장 슬롯 ─────────────────────────────────────────────── */
   function nearest(frames, deg, maxOff) {
@@ -800,6 +828,24 @@ var SHOT360 = (function () {
       return true;
     });
   }
+  /* (2026-12-22 pc360) PC용 내보내기 — 파일 이름 pc360-날짜.json */
+  function setPcBtn() { try { var b = document.getElementById('pc360Btn'); if (b) b.textContent = pcBusy ? 'PC용 ' + pcBusy : b.dataset.label; } catch (e) {} }
+  function pcBase(st) { return 'pc360-' + new Date(st.at || Date.now()).toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+  function dl(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { try { document.body.removeChild(a); URL.revokeObjectURL(a.href); } catch (e) {} }, 10000);
+  }
+  function pcExt(st) { return /mp4/.test(st.mime || '') ? '.mp4' : '.webm'; }
+  Q.exportPcVideo = function (st) {
+    st = st || Q.pcSet; if (!st || !st.video) { toast(pcBusy ? 'PC용 ' + pcBusy + ' — 잠시만요' : 'PC용 영상이 없습니다'); return; }
+    dl(st.video, pcBase(st) + pcExt(st)); toast('PC용 영상 ' + (st.videoMB || '') + 'MB 받는 중');
+  };
+  Q.exportPcInfo = function (st) {
+    st = st || Q.pcSet; if (!st || !st.samples) { toast(pcBusy ? 'PC용 ' + pcBusy + ' — 잠시만요' : 'PC용 정보가 없습니다'); return; }
+    var o = Object.assign({}, st); delete o.video; o.videoFile = pcBase(st) + pcExt(st);
+    dl(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }), pcBase(st) + '.json'); toast('PC용 정보 받는 중');
+  };
+  Q.exportPc = function (st) { Q.exportPcVideo(st); setTimeout(function () { Q.exportPcInfo(st); }, 1500); };
   Q.exportSet = function (set) {
     set = set || (typeof state !== 'undefined' && state.shots360);
     if (!set) { toast('내보낼 360 세트가 없습니다'); return; }
@@ -827,8 +873,14 @@ var SHOT360 = (function () {
   /* ── 촬영 화면(전체 화면 덮개) ────────────────────────────────────────── */
   var guideEl = null, guideKind = '';
   var ov = null, vid = null, stream = null, ring = null, info = null, btnStart = null, btnDone = null, btnManual = null, btnFlip = null, needle = null;
-  var shkE = null, shkNow = 0, shkHist = [];   // (12-23 shake)
+  var pcStrip = [], pcLastH = null, pcBusy = '', finishArmed = 0;
+  var shkE = null, shkNow = 0, shkHist = [], shkLogAt = 0, pcShake = [];   // (12-23 shake)   // (2026-12-22 pc360)
   var running = false, raf = null, sensorOk = false, lastEvt = null, h0 = null, cur = 0, lastDeg = null, lastT = 0, speed = 0;
+  /* (12-23 post) lite = 이번 촬영은 녹화+각도만 · angLog [시각, 회전량, 자이로, 속도, 흔들림 배수] · seen = 지나간 칸 · rep = 영상 다시 돌리는 중(그 프레임의 시각 wall) */
+  var lite = false, angLog = [], seen = {}, rep = null, liteBlob = null, liteTrack = null, liteBusy = false;
+  function stamp() { return rep ? rep.wall : Date.now(); }     // 그 프레임이 찍힌 시각
+  function tnow() { return rep ? rep.wall : now(); }           // 간격 재기용(다시 돌릴 땐 영상 시간)
+  function postOn() { try { if (/[?&]post=0\b/.test(location.search)) return false; } catch (e) {} return Q.post !== false && typeof HTMLVideoElement !== 'undefined' && 'requestVideoFrameCallback' in HTMLVideoElement.prototype; }
   var bst = null, burstLog = [], burstPend = [];   // (2026-11-08) 연속 프레임 평균 진행 중인 칸
   var hdJobs = [], hdTimer = null, hdLog = [];       // (2026-11-16 hd) 머리 조각 쌓기 — 밀린 일 · 끊어 돌리는 타이머 · 진단
   var T = [], got = {}, tries = {}, small = null, grab = null, signVote = 0, signN = 0, userFlip = false, lastFaceAt = 0, frontBest = null, lastSeekAt = 0, seekCv = null, seekN = 0;
@@ -837,7 +889,7 @@ var SHOT360 = (function () {
   function sideSeek() {             // (11-16 loop2) ±45° 근처를 지나는 동안 얼굴 yaw가 ±sideDeg에 가장 가까운 장
     if (!Q.loop || typeof detectPoseOnCanvas !== 'function') return;
     var a = Math.abs(cur); if (a < Q.sideSeekLo || a > Q.sideSeekHi) return;
-    var t = now(); if (t - lastSideAt < Q.frontSeekMs) return; lastSideAt = t;
+    var t = tnow(); if (t - lastSideAt < Q.frontSeekMs) return; lastSideAt = t;
     var c = grabFrame(); if (!c) return;
     var hr = null, hc = null; try { if (Q.hd !== false) { hr = hdRect(); if (hr) hc = grabHd(hr); } } catch (e) { hc = null; }   // (2026-11-16 hd) 얼굴 재는 동안 영상이 넘어가므로 지금 받아 둠
     try {
@@ -848,7 +900,7 @@ var SHOT360 = (function () {
       var p = detectPoseOnCanvas(seekCv); if (!p || !isFinite(p.yawDeg) || Math.abs(p.yawDeg) < 20) return;
       var key = Math.round(hAcc / 360) + (cur > 0 ? '+' : '-'), score = Math.abs(Math.abs(p.yawDeg) - Q.sideDeg) + 0.5 * Math.abs(p.pitchDeg || 0), sb = sides[key];
       if (sb && score >= sb.score - 1) return;
-      sides[key] = { key: key, raw: cur, yaw: p.yawDeg, pitch: p.pitchDeg || 0, score: score, url: c.toDataURL('image/jpeg', Q.jpeg), sharp: Math.round(sharpness()), time: Date.now(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };
+      sides[key] = { key: key, raw: cur, yaw: p.yawDeg, pitch: p.pitchDeg || 0, score: score, url: c.toDataURL('image/jpeg', Q.jpeg), sharp: Math.round(sharpness()), time: stamp(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };
       if (faceBurstStart('±45°' + key, sides[key], c, hc, hr)) hc = null;              // (11-29) 얼굴로 고른 장도 겹쳐서 잡음 제거(머리말 ①)
       else if (hc) sides[key].hd = hdEncode(hc, hr, sides[key], 1, 1);
     } catch (e) {}
@@ -870,6 +922,7 @@ var SHOT360 = (function () {
         var dv = Math.hypot(wv[0] - shkE[0], wv[1] - shkE[1], wv[2] - shkE[2]);
         shkNow += (dv - shkNow) * Math.min(1, dt / 0.08);
         if (shkHist.length < 1200) shkHist.push(shkNow); else shkHist[(gN * 7) % 1200] = shkNow;
+        if (pcRec && t - shkLogAt >= 50) { shkLogAt = t; pcShake.push([Date.now(), +shkNow.toFixed(4)]); }   // 절대 시각 — 끝낼 때 녹화 시작 기준으로 바꿈
       }
     } catch (x) {}
   }
@@ -916,22 +969,23 @@ var SHOT360 = (function () {
   function drawRing() {
     try { guideDraw(); } catch (e) {}
     if (!ring) return;
+    var G = lite && !rep ? seen : got;      // (12-23 post) 촬영 중엔 지나간 칸을 초록으로
     var s = '', R = 44, i, t, a0, a1, c, p0, p1;
     function pt(deg, r) { var k = (deg - 90) * Math.PI / 180; return [50 + r * Math.cos(k), 50 + r * Math.sin(k)]; }
     // 화면에서는 위 = 정면(0°), 시계 방향 = raw 각도 +
     for (i = 0; i < T.length; i++) {
       t = T[i]; if (Math.abs(t % Q.stepDeg) > 0.01 && Math.abs(t) !== 180) continue;
       a0 = t - Q.stepDeg / 2 + 2; a1 = t + Q.stepDeg / 2 - 2; p0 = pt(a0, R); p1 = pt(a1, R);
-      c = got[t] ? '#6fdc7a' : '#5a5148';
+      c = G[t] ? '#6fdc7a' : '#5a5148';
       s += '<path d="M' + p0[0].toFixed(2) + ' ' + p0[1].toFixed(2) + ' A' + R + ' ' + R + ' 0 0 1 ' + p1[0].toFixed(2) + ' ' + p1[1].toFixed(2) + '" fill="none" stroke="' + c + '" stroke-width="5" stroke-linecap="round"/>';
     }
     (Q.extra || []).concat((Q.extra || []).map(function (x) { return -x; })).forEach(function (x) {
       x = wrap(x); if (T.indexOf(x) < 0) return; var p = pt(x, R - 8);
-      s += '<circle cx="' + p[0].toFixed(2) + '" cy="' + p[1].toFixed(2) + '" r="2.4" fill="' + (got[x] ? '#6fdc7a' : '#5a5148') + '"/>';
+      s += '<circle cx="' + p[0].toFixed(2) + '" cy="' + p[1].toFixed(2) + '" r="2.4" fill="' + (G[x] ? '#6fdc7a' : '#5a5148') + '"/>';
     });
     var n = pt(cur, R - 16), n2 = pt(cur, R + 4);
     s += '<line x1="' + n[0].toFixed(2) + '" y1="' + n[1].toFixed(2) + '" x2="' + n2[0].toFixed(2) + '" y2="' + n2[1].toFixed(2) + '" stroke="#C98A4B" stroke-width="2.5" stroke-linecap="round"/>';
-    s += '<text x="50" y="47" text-anchor="middle" font-size="9" fill="#f3eadf" font-family="system-ui,sans-serif">' + Object.keys(got).length + '/' + T.length + '</text>';
+    s += '<text x="50" y="47" text-anchor="middle" font-size="9" fill="#f3eadf" font-family="system-ui,sans-serif">' + Object.keys(G).length + '/' + T.length + '</text>';
     s += '<text x="50" y="58" text-anchor="middle" font-size="7" fill="#cfc5b8" font-family="system-ui,sans-serif">' + Math.round(cur) + '°</text>';
     ring.innerHTML = s;
   }
@@ -981,6 +1035,7 @@ var SHOT360 = (function () {
     return true;
   }
   function sharpness() {
+    if (rep) { shMode = '녹화 영상에서'; if (rep.sh == null) rep.sh = sharpSync(); return rep.sh; }   // (12-23 post) 멈춘 그 프레임을 바로 잼(한 프레임에 한 번)
     if (Q.sharpAsync !== false && sharpKick()) { shMode = '작업 스레드'; return shLast; }
     shMode = '직접(0.3초 간격)';
     var t = now(); if (!shSyncAt || t - shSyncAt >= 300) { shSyncAt = t; shLast = sharpSync(); shAt = t; }
@@ -994,10 +1049,45 @@ var SHOT360 = (function () {
     grab.getContext('2d').drawImage(vid, 0, 0, grab.width, grab.height);      // 후면 카메라 — 좌우를 뒤집지 않음
     return grab;
   }
+  /* (12-22 pc360c) PC용 녹화 — 촬영 중 프레임을 뜨지 않음 */
+  var pcRec = null, pcChunks = [], pcRecT0 = 0, pcMime = '';
+  function pcRecDiscard() { if (!pcRec) return; try { pcRec.ondataavailable = null; pcRec.onstop = null; if (pcRec.state !== 'inactive') pcRec.stop(); } catch (e) {} pcRec = null; pcChunks = []; }
+  function pcRecStart() {
+    pcRecDiscard();
+    if (!pcOn() && !postOn()) return false;
+    if (!stream || typeof MediaRecorder === 'undefined') { console.warn(TAG + ' [PC용] 이 브라우저는 영상 녹화(MediaRecorder)가 안 됨'); if (pcOn()) toast('이 브라우저는 PC용 녹화가 안 됩니다'); return false; }
+    var types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=h264', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    pcMime = ''; for (var i = 0; i < types.length; i++) { try { if (MediaRecorder.isTypeSupported(types[i])) { pcMime = types[i]; break; } } catch (e) {} }
+    try {
+      pcChunks = [];
+      var ro = { videoBitsPerSecond: Q.pcBitrate }; if (pcMime) ro.mimeType = pcMime;
+      pcRec = new MediaRecorder(stream, ro);
+      pcRec.ondataavailable = function (e) { if (e.data && e.data.size) { pcChunks.push(e.data); if (PF) { PF.recBytes += e.data.size; PF.recChunks++; } } };
+      /* (12-23 t0) 영상 0초 = start()를 부른 순간(그때 들어온 첫 프레임). onstart는 인코더가 준비된 뒤에 와서 늦음 — 사용자 폰 기록 4.0초 늦음(같은 자리 두 프레임의 각도 차 오차: onstart 기준 중앙 38° · start() 기준 4°).
+         그래서 onstart로 기준을 바꾸지 않음. 늦은 정도는 콘솔에만 */
+      pcRec.onstart = function () { console.log(TAG + ' [PC용] 녹화 준비 ' + (Date.now() - pcRecT0) + 'ms (영상 0초는 start()를 부른 순간)'); };
+      pcRecT0 = Date.now(); pcRec.start(1000);
+      console.log(TAG + ' [PC용] 녹화 시작 ' + (pcRec.mimeType || pcMime || '기본') + ' · ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') + ' · ' + (Q.pcBitrate / 1e6) + 'Mbps');
+      return true;
+    } catch (e) { console.warn(TAG + ' [PC용] 녹화 시작 실패', e); pcRec = null; return false; }
+  }
+  function pcRecStop(cb) {
+    if (!pcRec) return cb(null);
+    var r = pcRec, chunks = pcChunks; pcRec = null; pcChunks = [];
+    var done = false, fin = function () { if (done) return; done = true; cb(chunks.length ? new Blob(chunks, { type: r.mimeType || pcMime || 'video/webm' }) : null); };
+    r.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    r.onstop = fin; setTimeout(fin, 8000);
+    try { if (r.state !== 'inactive') r.stop(); else fin(); } catch (e) { fin(); }
+  }
+  function oriNow() {
+    var e = lastEvt; if (!e || e.alpha == null) return null;
+    var sa = 0; try { sa = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (typeof W.orientation === 'number' ? W.orientation : 0); } catch (x) {}
+    return { a: +e.alpha.toFixed(2), b: +e.beta.toFixed(2), g: +e.gamma.toFixed(2), abs: e.absolute === true, scr: sa };
+  }
   function takeFor(t, sh) {
     var c = grabFrame(); if (!c) return false;
     var url; try { url = c.toDataURL('image/jpeg', Q.jpeg); } catch (e) { return false; }
-    got[t] = { raw: t, at: cur, url: url, sharp: sh, time: Date.now(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };   // (11-10) 프레임 크기·배율 — 기준 4장을 같은 카메라 상태에서 고르려고
+    got[t] = { raw: t, at: cur, url: url, sharp: sh, time: stamp(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };   // (11-10) 프레임 크기·배율 — 기준 4장을 같은 카메라 상태에서 고르려고
     tries[t] = (tries[t] || 0) + 1;
     var hr = null, hc = null; try { if (Q.hd !== false) { hr = hdRect(); if (hr) hc = grabHd(hr); } } catch (e) { hc = null; }   // (2026-11-16 hd) 같은 순간의 머리 조각(영상 해상도)
     if (Q.burst && Q.burstN > 1 && !bst) bst = { t: t, entry: got[t], frames: [copyCanvas(c)], sharp: [sh], hdF: hc ? [hc] : null, hdRect: hr };   // (2026-11-08) 이어서 몇 프레임 더 받음(tick)
@@ -1015,7 +1105,7 @@ var SHOT360 = (function () {
   function burstStep() {            // tick마다 한 프레임 — 다 모이면 뒤에서 평균
     if (!bst) return;
     if (bst.frames.length < Q.burstN) { var c = grabFrame(); if (c) { bst.frames.push(copyCanvas(c)); bst.sharp.push(sharpness()); if (bst.hdF) { var hc = null; try { hc = grabHd(bst.hdRect); } catch (e) {} bst.hdF.push(hc); } } return; }
-    var b = bst; bst = null; burstPend.push(b); setTimeout(function () { var i = burstPend.indexOf(b); if (i >= 0) { burstPend.splice(i, 1); burstMerge(b); hdStart(b); } }, 0);
+    var b = bst; bst = null; if (rep) { postHold(b); return; } burstPend.push(b); setTimeout(function () { var i = burstPend.indexOf(b); if (i >= 0) { burstPend.splice(i, 1); burstMerge(b); hdStart(b); } }, 0);
   }
   function burstFlush() {
     if (bst) { var b = bst; bst = null; if (b.frames.length >= 2) { burstMerge(b); hdStart(b); } else { b.frames.forEach(function (c) { c.width = 0; }); hdSingle(b, '끝내기'); } }
@@ -1231,7 +1321,7 @@ var SHOT360 = (function () {
     return low ? { low: true, maxPx: Math.min(Q.hdMaxPx, Q.hdLowMaxPx || 1000000), srMaxPx: Math.min(Q.hdSrMaxPx, Q.hdLowSrMaxPx || 2000000), queue: 1 } : { low: false, maxPx: Q.hdMaxPx, srMaxPx: Q.hdSrMaxPx, queue: Q.hdQueue };
   }
   function hdRect() {               // 안내 윤곽 둘레 상자 → 영상 픽셀 좌표(영상은 화면을 꽉 채우게 잘려 보임 = object-fit:cover)
-    var vw = vid.videoWidth, vh = vid.videoHeight, SW = vid.clientWidth, SH = vid.clientHeight; if (!vw || !vh) return null;
+    var vw = vid.videoWidth, vh = vid.videoHeight, SW = rep && pickBox ? pickBox.w : vid.clientWidth, SH = rep && pickBox ? pickBox.h : vid.clientHeight; if (!vw || !vh) return null;   // (12-24 pick) 안내창의 작은 영상이 아니라 촬영 때 화면 크기로
     var x0 = 0, y0 = 0, x1 = vw, y1 = vh;
     if (SW > 8 && SH > 8) {
       var sc = Math.max(SW / vw, SH / vh), gw = 0.62 * SW, gTop = 0.38 * SH - 0.3125 * 1.6 * gw;      // 윤곽 상자: 폭 62% · 세로 1.6배 · 머리 가운데가 화면 38% 높이(Q.open과 같은 값)
@@ -1335,7 +1425,7 @@ var SHOT360 = (function () {
   function faceVote() {             // 얼굴이 보이는 구간에서 "센서 + 방향 = 손님의 왼쪽인가"를 맞춰 봄
     if (Q.sign || typeof detectPoseOnCanvas !== 'function') return;
     var a = Math.abs(cur); if (a < 10 || a > 55) return;
-    var t = now(); if (t - lastFaceAt < 450) return; lastFaceAt = t;
+    var t = tnow(); if (t - lastFaceAt < 450) return; lastFaceAt = t;
     var c = grabFrame(); if (!c) return;
     var p = null; try { p = detectPoseOnCanvas(c); } catch (e) {}
     if (!p || !isFinite(p.yawDeg) || Math.abs(p.yawDeg) < 8) return;
@@ -1345,7 +1435,7 @@ var SHOT360 = (function () {
   function frontSeek() {            // (2026-10-25f) 0° 근처를 지나는 동안 정면 후보를 잼
     if (!Q.frontSeek || typeof detectPoseOnCanvas !== 'function') return;
     if (Math.abs(cur) > Q.frontSeekDeg) return;
-    var t = now(); if (t - lastSeekAt < Q.frontSeekMs) return; lastSeekAt = t;
+    var t = tnow(); if (t - lastSeekAt < Q.frontSeekMs) return; lastSeekAt = t;
     var c = grabFrame(); if (!c) return;
     var hr = null, hc = null; try { if (Q.hd !== false) { hr = hdRect(); if (hr) hc = grabHd(hr); } } catch (e) { hc = null; }   // (2026-11-16 hd) 얼굴 재는 동안 영상이 넘어가므로 지금 받아 둠
     try {
@@ -1359,7 +1449,7 @@ var SHOT360 = (function () {
       var lap = Math.round(hAcc / 360), fb = fronts[lap];                  // (11-16 loop) 바퀴마다 따로(0 = 출발 · ±1 = 한 바퀴 돌아옴)
       if (fb && score >= fb.score - 1) return;                          // 1° 넘게 나아질 때만 바꿈
       var url = c.toDataURL('image/jpeg', Q.jpeg);
-      fronts[lap] = { lap: lap, raw: cur, yaw: p.yawDeg, pitch: p.pitchDeg || 0, score: score, url: url, sharp: Math.round(sharpness()), time: Date.now(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };
+      fronts[lap] = { lap: lap, raw: cur, yaw: p.yawDeg, pitch: p.pitchDeg || 0, score: score, url: url, sharp: Math.round(sharpness()), time: stamp(), w: c.width, h: c.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc };
       if (faceBurstStart('정면' + lap, fronts[lap], c, hc, hr)) hc = null;               // (11-29) 머리말 ①
       else if (hc) fronts[lap].hd = hdEncode(hc, hr, fronts[lap], 1, 1);
       if (!frontBest || score < frontBest.score) frontBest = fronts[lap];
@@ -1378,9 +1468,34 @@ var SHOT360 = (function () {
     try { tickBody(); } finally { pfAdd('화면 갱신 1회 전체', now() - _pt); }
     raf = requestAnimationFrame(tick);
   }
+  /* 지금 프레임(vid) · 지금 각도(cur·hAcc·gAcc)로 띠·칸·얼굴 장 고르기 — 촬영 중(예전 방식)과 영상 다시 돌리기(12-23 post)가 같이 씀 */
+  function pickAt(shkR) {
+    if (rep && !bst) { faceVote(); frontSeek(); sideSeek(); }      // (12-23 post) 다시 돌릴 땐 얼굴 장이 먼저 — 겹치기가 비어 있을 때만 재서 정면·±45°도 꼭 겹침
+    if (Q.loop && Q.stripDeg > 0 && !bst && (stripLastH == null || Math.abs(hAcc - stripLastH) >= Q.stripDeg)) {   // 띠 프레임 — 돈 양마다
+      var cS = grabFrame();
+      if (cS) try {
+        var so = { raw: cur, url: cS.toDataURL('image/jpeg', Q.jpeg), sharp: sharpness(), time: stamp(), w: cS.width, h: cS.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc, strip: true };
+        strip.push(so); stripLastH = hAcc;
+        if (Q.stripBurst !== false && Math.abs(cur) >= Q.stripBurstFrom && (!rep || postRear())) {             // (11-29) 뒤쪽 띠: 겹치기 + 머리 조각(머리말 ③)
+          var sr0 = null, sc0 = null; try { if (Q.hd !== false) { sr0 = hdRect(); if (sr0) sc0 = grabHd(sr0); } } catch (e2) { sc0 = null; }
+          if (!ownBurstStart('띠' + Math.round(cur), so, cS, sc0, sr0) && sc0) { try { so.hd = hdEncode(sc0, sr0, so, 1, 1); } catch (e3) {} sc0.width = 0; sc0.height = 0; }
+        }
+      } catch (e) {}
+    }
+    // 가장 가까운 목표
+    var best = null, bd = 1e9, i;
+    for (i = 0; i < T.length; i++) { var d = Math.abs(wrap(cur - T[i])); if (d < bd) { bd = d; best = T[i]; } }
+    var shaky = shkR > Q.shakeRel;   // (12-23 shake)
+    if (!bst && best != null && (!rep || rep.slot) && bd <= Q.tolDeg && (tries[best] || 0) < Q.maxTries && !(shaky && (got[best] || bd < Q.tolDeg * 0.6))) {
+      var sh = sharpness();
+      var gb = got[best], later = gb && Q.laterRel > 0 && (stamp() - gb.time) > Q.laterMs && sh >= gb.sharp * Q.laterRel;
+      if (!gb || sh > gb.sharp * 1.1 || later) takeFor(best, sh);
+    }
+    if (!rep) { faceVote(); frontSeek(); sideSeek(); }
+  }
   function tickBody() {
     if (!Q.cam.ok) { drawRing(); return; }      // 카메라가 아직 안 들어옴 — 안내는 카메라 쪽이 씀
-    burstStep();                                                                  // (2026-11-08) 연속 프레임 받기
+    if (!lite) burstStep();                                                       // (2026-11-08) 연속 프레임 받기
     var t = now();
     if (sensorOk && lastEvt) {
       var h = headingOf(lastEvt);
@@ -1389,44 +1504,30 @@ var SHOT360 = (function () {
         cur = wrap(h - h0);
         if (hPrev != null) hAcc += wrap(h - hPrev); hPrev = h;            // (11-16 loop) 접지 않은 방위 누적
         if (!rLog.length || t - rLog[rLog.length - 1].t > 50) rLog.push({ t: t, h: hAcc, g: gAcc });
-        if (Q.loop && Q.stripDeg > 0 && !bst && (stripLastH == null || Math.abs(hAcc - stripLastH) >= Q.stripDeg)) {   // 띠 프레임 — 돈 양마다
-          var cS = grabFrame();
-          if (cS) try {
-            var so = { raw: cur, url: cS.toDataURL('image/jpeg', Q.jpeg), sharp: sharpness(), time: Date.now(), w: cS.width, h: cS.height, zoom: Q.cam.zoom, hA: hAcc, gA: gAcc, strip: true };
-            strip.push(so); stripLastH = hAcc;
-            if (Q.stripBurst !== false && Math.abs(cur) >= Q.stripBurstFrom) {             // (11-29) 뒤쪽 띠: 겹치기 + 머리 조각(머리말 ③)
-              var sr0 = null, sc0 = null; try { if (Q.hd !== false) { sr0 = hdRect(); if (sr0) sc0 = grabHd(sr0); } } catch (e2) { sc0 = null; }
-              if (!ownBurstStart('띠' + Math.round(cur), so, cS, sc0, sr0) && sc0) { try { so.hd = hdEncode(sc0, sr0, so, 1, 1); } catch (e3) {} sc0.width = 0; sc0.height = 0; }
-            }
-          } catch (e) {}
+        if (pcRec && (pcLastH == null || Math.abs(hAcc - pcLastH) >= (Q.pcStripDeg || 5))) {   // (12-22 pc360c) PC용 — 돈 양마다 "녹화 시점 + 폰 방향"만(프레임은 PC가 영상에서 뽑음)
+          pcStrip.push({ tw: Date.now() - pcRecT0, raw: cur, hA: +hAcc.toFixed(2), gA: +gAcc.toFixed(3), ori: oriNow(), time: Date.now(), speed: Math.round(speed), shake: +shkNow.toFixed(4) });
+          pcLastH = hAcc;
         }
-        /* (12-23 speed) 사용자: "자꾸 빠르다고 천천히 돌래" — 화면 한 번(≈16ms)마다 방위 차이로 재서 센서 1° 흔들림도 60°/s로 튐
-           (실측 기록 200~468°/s · 실제 한 바퀴 21초 ≈17°/s) → 0.6초 구간의 방위 누적 변화로 잼 */
+        /* (12-22 speed) 사용자: "사람들이 찍기에 너무 느려. 자꾸 빠르다고 천천히 돌래" — 예전엔 화면 한 번(≈16ms)마다 방위 차이로 속도를 재서
+           센서 1° 흔들림도 60°/s로 튐(실측 기록 200~468°/s · 실제 한 바퀴 21초 ≈17°/s) → 0.6초 구간의 방위 누적 변화로 잼 */
         if (rLog.length) { var rw = null; for (var ri = rLog.length - 1; ri >= 0; ri--) { if (t - rLog[ri].t >= 600) { rw = rLog[ri]; break; } } if (rw) speed = Math.abs(hAcc - rw.h) / ((t - rw.t) / 1000); }
         lastDeg = cur; lastT = t;
-        // 가장 가까운 목표
-        var best = null, bd = 1e9, i;
-        for (i = 0; i < T.length; i++) { var d = Math.abs(wrap(cur - T[i])); if (d < bd) { bd = d; best = T[i]; } }
-        var shaky = shakeRatio() > Q.shakeRel;   // (12-23 shake)
-        if (!bst && best != null && bd <= Q.tolDeg && (tries[best] || 0) < Q.maxTries && !(shaky && (got[best] || bd < Q.tolDeg * 0.6))) {
-          var sh = sharpness();
-          var gb = got[best], later = gb && Q.laterRel > 0 && (Date.now() - gb.time) > Q.laterMs && sh >= gb.sharp * Q.laterRel;
-          if (!gb || sh > gb.sharp * 1.1 || later) takeFor(best, sh);
-        }
-        faceVote();
-        frontSeek();
-        sideSeek();
-        setInfo(speed > Q.slowDegPerSec ? '너무 빨라요 — 천천히 도세요' : (Object.keys(got).length >= T.length ? '다 찍었어요 — [끝내기]를 누르세요' : '머리를 타원 안에 두고 천천히 한 바퀴 도세요'));
+        var shkR = shakeRatio();                                          // (12-23 shake)
+        if (lite) {                                                       // (12-23 post) 숫자만 적음
+          angLog.push([Date.now(), hAcc, gAcc, speed, shkR]);
+          for (var si = 0; si < T.length; si++) if (Math.abs(wrap(cur - T[si])) <= Q.tolDeg) seen[T[si]] = 1;
+        } else pickAt(shkR);
+        setInfo(speed > Q.slowDegPerSec ? '너무 빨라요 — 천천히 도세요' : (Object.keys(lite ? seen : got).length >= T.length ? '다 찍었어요 — [끝내기]를 누르세요' : '머리를 타원 안에 두고 천천히 한 바퀴 도세요'));
       } else setInfo('폰을 세워서 손님 머리를 향해 주세요');
     } else setInfo('각도 센서가 없습니다 — [수동 찍기]로 한 장씩 찍으세요(정면부터 한 방향으로)');
     drawRing();
   }
   /* ── (12-22 perf) 촬영 중 처리 시간 기록 — 사용자: "콘솔에 기록 넣어서 한번 확인도 해보자"
-     무엇이 화면을 잡아먹는지 가리려고. 처리마다 걸린 ms · 화면 갱신 간격 · 카메라가 실제로 준 장 수.
+     4K 녹화 시험(초당 5.2장 · 최대 1.6초 공백)에서 무엇이 화면을 잡아먹는지 가리려고. 처리마다 걸린 ms · 화면 갱신 간격 · 카메라가 실제로 준 장 수 · 녹화 크기.
      촬영 중 5초마다 한 줄 · [끝내기] 때 전체 요약(콘솔 [360 성능]) · 결과 SHOT360.perf · 끄기 SHOT360.perfLog=false */
   var PF = null;
   function pfReset() {
-    PF = { t0: now(), parts: {}, gaps: [], lastTick: 0, vfc: 0, vfcOn: false, lastLog: now() };
+    PF = { t0: now(), parts: {}, gaps: [], lastTick: 0, vfc: 0, vfcOn: false, recBytes: 0, recChunks: 0, lastLog: now() };
     try { if (vid && vid.requestVideoFrameCallback) { PF.vfcOn = true; var cnt = function () { if (!PF || !running || !vid) return; PF.vfc++; vid.requestVideoFrameCallback(cnt); }; vid.requestVideoFrameCallback(cnt); } } catch (e) {}
   }
   function pfAdd(name, ms) { if (!PF) return; var o = PF.parts[name] || (PF.parts[name] = { n: 0, sum: 0, max: 0, a: [] }); o.n++; o.sum += ms; if (ms > o.max) o.max = ms; if (o.a.length < 4000) o.a.push(ms); }
@@ -1441,19 +1542,21 @@ var SHOT360 = (function () {
     var long = g.filter(function (x) { return x > 100; }).length;
     var line = TAG + ' [360 성능] ' + sec.toFixed(1) + '초 · 화면 갱신 ' + (g.length / sec).toFixed(1) + '회/초(간격 중앙 ' + pct(g, .5).toFixed(0) + 'ms · 90% ' + pct(g, .9).toFixed(0) + ' · 최대 ' + Math.round(Math.max.apply(null, g.concat([0]))) + ' · 100ms 넘게 멈춤 ' + long + '번)' +
       ' · 카메라가 준 장 ' + (PF.vfcOn ? (PF.vfc / sec).toFixed(1) + '장/초' : '잴 수 없음') + ' · 영상 ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') +
-      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-') + ' · 손 떨림 평소 ' + shakeMed().toFixed(2) + '(기록 ' + shkHist.length + ')';
+      (pcRec || PF.recChunks ? ' · 녹화 ' + (PF.recBytes / 1048576).toFixed(1) + 'MB(' + (PF.recBytes * 8 / 1e6 / sec).toFixed(1) + 'Mbps)' : '') +
+      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-') + ' · 셔터 ' + shutText() + ' · 손 떨림 평소 ' + shakeMed().toFixed(2) + '(기록 ' + shkHist.length + ')';
     console.log(line + (final ? '\n  ' + rows.join('\n  ') : (rows.length ? ' · 가장 무거운 것: ' + rows[0] : '')));
     if (final) Q.perf = { summary: line, parts: rows, gaps: { p50: pct(g, .5), p90: pct(g, .9), long: long }, camFps: PF.vfcOn ? PF.vfc / sec : null };
-    if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
+    if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('셔터 ' + shutText() + ' · 촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
   }
   burstStep = pfWrap('연속프레임 받기', burstStep); burstMerge = pfWrap('연속프레임 평균', burstMerge); takeFor = pfWrap('칸 사진 뜨기(30°)', takeFor);
   grabFrame = pfWrap('프레임 뜨기(1280)', grabFrame); sharpness = pfWrap('선명도 재기', sharpness); faceVote = pfWrap('좌우 판정(얼굴)', faceVote);
   frontSeek = pfWrap('정면 찾기(얼굴)', frontSeek); sideSeek = pfWrap('±45° 찾기(얼굴)', sideSeek); drawRing = pfWrap('링·윤곽 그리기', drawRing);
   function start() {
     var go = function () {
-      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; shkE = null; shkNow = 0; shkHist = []; fronts = {}; sides = {}; lastSideAt = 0;
+      hAcc = 0; hPrev = null; gAcc = 0; gT = null; gN = 0; rLog = []; strip = []; stripLastH = null; shkE = null; shkNow = 0; shkHist = []; shkLogAt = 0; pcShake = []; pcStrip = []; pcLastH = null; fronts = {}; sides = {}; lastSideAt = 0;
       T = targets(); got = {}; tries = {}; bst = null; burstPend = []; burstLog = []; if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; } hdJobs = []; hdLog = []; h0 = null; cur = 0; lastDeg = null; speed = 0; signVote = 0; signN = 0; userFlip = false; frontBest = null; lastSeekAt = 0; seekN = 0;
-      running = true; finishArmed = 0;
+      running = true; angLog = []; seen = {}; liteBlob = null; liteTrack = null; liteBusy = false; finishArmed = 0; lastFaceAt = 0;
+      lite = pcRecStart() && postOn();                                       // (12-23 post) · (12-22 pc360c) PC 모드면 녹화
       pfReset();                                                             // (12-22 perf)
       btnStart.textContent = '끝내기';                                    // (2026-10-25) 사용자: "start누르면 그 자리가 finish로 바뀌면서 다시 누르면 정지 · restart는 Done자리에"
       if (btnDone) { btnDone.textContent = '다시 시작'; btnDone.style.display = ''; }
@@ -1472,31 +1575,199 @@ var SHOT360 = (function () {
   }
   function manualShot() {           // 센서 없음: 정면(0°)부터 +방향으로 다음 빈 칸에
     if (!running) start();
+    lite = false;                   // (12-23 post) 센서 없이 한 장씩 = 예전처럼 바로 뜸
     var order = T.slice().sort(function (a, b) { return ((a + 360) % 360) - ((b + 360) % 360); }), i;
     for (i = 0; i < order.length; i++) if (!got[order[i]]) { cur = order[i]; takeFor(order[i], sharpness()); break; }
     drawRing();
   }
-  function finish() {
+  /* ── (12-23 post) 녹화를 다시 돌리며 프레임 고르기 ─────────────────────────────────── */
+  function postRear() {             // 이 띠를 겹칠 필요가 있나 — 뒤쪽 5각도 근처이고, 칸(got)이 이미 겹치는 자리가 아닐 때만
+    var i, near = false, slot = false;
+    [180, 90, -90, 135, -135].forEach(function (d) { if (Math.abs(wrap(cur - d)) <= Q.postRearDeg) near = true; });
+    for (i = 0; i < T.length; i++) if (Math.abs(wrap(cur - T[i])) <= Q.tolDeg) slot = true;
+    return near && !slot;
+  }
+  function postFree(b) { (b.frames || []).forEach(function (c) { c.width = 0; c.height = 0; }); hdFree(b); }
+  function postHold(b) {            // 같은 칸의 새 후보가 오면 앞의 것은 버림(겹치기는 마지막 후보만)
+    b.hA = hAcc;
+    rep.held = rep.held.filter(function (o) { if (o.t !== b.t) return true; postFree(o); return false; });
+    rep.held.push(b);
+  }
+  function postDue(all) {           // 지나간 칸이거나 묶음이 2개를 넘으면 겹칠 차례
+    for (var i = 0; i < rep.held.length; i++) if (all || rep.held.length > 2 || Math.abs(hAcc - rep.held[i].hA) > 2 * Q.tolDeg) return rep.held.splice(i, 1)[0];
+    return null;
+  }
+  function postLive(b) { return got[b.t] === b.entry || strip.indexOf(b.entry) >= 0 || [fronts, sides].some(function (o) { return Object.keys(o).some(function (k) { return o[k] === b.entry; }); }); }
+  function postStack(b) {           // 머리 조각을 여러 장 쌓을 장인가 — 얼굴로 고른 정면·±45°, 그리고 뒤쪽 5각도 칸. 정면·±45° 칸은 얼굴 장이 없을 때만
+    if (b.own) return strip.indexOf(b.entry) < 0;
+    var a = Math.abs(b.t), lap = Math.round(b.hA / 360);
+    if (a <= Q.postHdDeg) return !fronts[lap];
+    if (Math.abs(a - 45) <= Q.postHdDeg) return !sides[lap + (b.t > 0 ? '+' : '-')];
+    return [90, 135, 180].some(function (d) { return Math.abs(a - d) <= Q.postHdDeg; });
+  }
+  function rest(ms) { return new Promise(function (ok) { setTimeout(ok, ms || 0); }); }
+  async function postMerge(my, b) { // 영상을 멈춘 채 겹치기 + 머리 조각(40ms씩 끊어 화면이 안 멈추게)
+    if (!postLive(b)) { postFree(b); return; }
+    burstMerge(b); await rest(); if (rep !== my) { hdFree(b); return; }
+    if (postStack(b)) hdStart(b); else hdSingle(b, '최종 후보 아님');
+    if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; }
+    while (hdJobs.length && rep === my) {
+      var t0 = now(); while (hdJobs.length && now() - t0 < 40) { if (hdJobs[0]()) hdJobs.shift(); }
+      pfAdd('머리 조각 쌓기(뒤)', now() - t0); await rest();
+    }
+  }
+  function postAngle(wall) {        // 그 시각의 회전량 — 각도 기록 사이를 시간으로 보간
+    var L = angLog, i = rep.li;
+    while (i < L.length - 2 && L[i + 1][0] <= wall) i++;
+    rep.li = i;
+    var a = L[i], b = L[Math.min(i + 1, L.length - 1)], k = b[0] > a[0] ? Math.max(0, Math.min(1, (wall - a[0]) / (b[0] - a[0]))) : 0;
+    hAcc = a[1] + (b[1] - a[1]) * k; gAcc = a[2] + (b[2] - a[2]) * k; speed = a[3]; cur = wrap(hAcc);
+    return a[4];
+  }
+  function postNeed() {             // 이 프레임에서 할 일이 있나 — 없으면 영상을 안 멈추고 지나감
+    var a = Math.abs(cur), w = rep.wall, i; rep.slot = false;
+    if (w - rep.slotAt >= Q.postSlotMs) for (i = 0; i < T.length; i++) if (Math.abs(wrap(cur - T[i])) <= Q.tolDeg && (tries[T[i]] || 0) < Q.maxTries) { rep.slot = true; rep.slotAt = w; break; }
+    if (bst || rep.slot || (Q.loop && Q.stripDeg > 0 && (stripLastH == null || Math.abs(hAcc - stripLastH) >= Q.stripDeg))) return true;
+    if (bst || typeof detectPoseOnCanvas !== 'function') return !!bst;
+    return (Q.frontSeek && a <= Q.frontSeekDeg && w - lastSeekAt >= Q.frontSeekMs) || (Q.loop && a >= Q.sideSeekLo && a <= Q.sideSeekHi && w - lastSideAt >= Q.frontSeekMs) || (!Q.sign && a >= 10 && a <= 55 && w - lastFaceAt >= 450);
+  }
+  /* ── (2026-12-24 pick) 사진 고르기 안내창 — 사용자: "촬영후 사진 고르는과정을 닫은 후에 진행하게 해줘. 별도안내창 띄워서. 안그럼 닫아버려서 취소되니"
+     [끝내기]를 누르면 촬영 화면(닫기·다시 시작 버튼 포함)을 바로 치우고, 닫기 버튼이 없는 안내창에서 고르기를 함. 다 고르면 저절로 닫힘(close).
+     ov를 안내창으로 바꿔 끼우므로 앱 앞 카메라 막기(_overlayOpen)·안내(toast)·마무리(finishSet → close)는 예전 그대로.
+     pickBox = 촬영 때 영상이 보이던 크기 — 머리 조각 자리(hdRect)를 이 크기로 계산해야 예전과 같음 */
+  var pickBox = null, pickHold = null, pickBar = null, pickLock = null;
+  function pickOpen() {
+    pickBox = { w: vid.clientWidth, h: vid.clientHeight };
+    var old = ov;
+    ov = el('div', 'position:fixed;inset:0;z-index:9998;background:rgba(10,8,6,.72);display:flex;align-items:center;justify-content:center;padding:20px;touch-action:none;');
+    ov.id = 'pick360'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-labelledby', 'pick360Title');
+    var card = el('div', 'width:100%;max-width:340px;box-sizing:border-box;padding:22px 20px;border-radius:18px;background:#1d1712;border:1px solid rgba(201,138,75,.55);color:#f3eadf;text-align:center;word-break:keep-all;font:14px/1.55 system-ui,sans-serif;');
+    var title = el('div', 'font-weight:700;font-size:18px;margin-bottom:4px;', '촬영이 끝났어요'); title.id = 'pick360Title';
+    pickHold = el('div', 'position:relative;width:108px;height:' + Math.round(108 * Math.min(1.8, Math.max(1, pickBox.h / Math.max(1, pickBox.w)))) + 'px;margin:14px auto;border-radius:12px;overflow:hidden;background:#000;');
+    info = el('div', 'font-weight:600;font-variant-numeric:tabular-nums;', '녹화를 마무리하는 중…');
+    var track = el('div', 'height:8px;margin:10px 0 14px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;');
+    pickBar = el('div', 'height:100%;width:0;background:#C98A4B;transition:width .2s linear;'); track.appendChild(pickBar);
+    [title, el('div', 'color:#cfc5b8;', '이제 움직이셔도 돼요'), pickHold, info, track,
+      el('div', 'color:#cfc5b8;font-size:13px;', '1분쯤 걸릴 수 있어요. 다 고르면 저절로 닫히니 앱을 끄지 말고 기다려 주세요.')].forEach(function (x) { card.appendChild(x); });
+    ov.appendChild(card); document.body.appendChild(ov);
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    ring = null; guideEl = null; guideKind = '';
+    try { if (navigator.wakeLock) { var mine = ov; navigator.wakeLock.request('screen').then(function (l) { if (ov === mine) pickLock = l; else l.release(); }, function () {}); } } catch (e) {}   // 고르는 동안 화면이 저절로 꺼지지 않게
+  }
+  function pickProgress(p) { setInfo('사진 고르는 중 ' + p + '%'); if (pickBar) pickBar.style.width = p + '%'; }
+  function pickEnd() { pickBox = null; pickHold = null; pickBar = null; if (pickLock) { try { pickLock.release(); } catch (e) {} pickLock = null; } }
+  function postVideo(blob) {        // 안내창의 작은 영상 자리에 녹화를 끼움(보이는 영상이라야 프레임이 끊기지 않고 옴 · 자르기 계산은 pickBox)
+    var v = el('video', 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;'); v.muted = true; v.defaultMuted = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('webkit-playsinline', '');
+    vid.onloadedmetadata = vid.onplaying = null; try { vid.srcObject = null; } catch (e) {}
+    if (vid.parentNode) vid.parentNode.removeChild(vid); vid = v; if (pickHold) pickHold.appendChild(v);
+    v.src = rep.url = URL.createObjectURL(blob);
+    return v;
+  }
+  async function postRun(blob) {
+    var L = angLog, t0 = pcRecT0, my = rep = { wall: L[0][0], li: 0, sh: null, held: [], slot: false, slotAt: 0, n: 0, url: '' };
+    var v = postVideo(blob), T0 = now(), end = L[L.length - 1][0], stopAt = 0, err = null;
+    PF = { t0: T0, parts: {}, gaps: [], lastTick: 0, vfc: 0, vfcOn: false, recBytes: 0, recChunks: 0, lastLog: T0 };
+    var play = function () { try { var p = v.play(); if (p && p.catch) p.catch(function (e) { if (e && e.name !== 'AbortError') err = e; }); } catch (e) { err = e; } };
+    var next = function () {        // 다음 프레임까지 — true=프레임 · false=끝. 8초 넘게 안 오면 실패(화면이 꺼져 있던 시간은 안 셈)
+      return new Promise(function (ok, no) {
+        var last = now(), id = null, iv = null, fin = function (f, x) { clearInterval(iv); v.onended = null; try { if (id != null) v.cancelVideoFrameCallback(id); } catch (e) {} f(x); };
+        iv = setInterval(function () {
+          if (rep !== my) return fin(ok, false);
+          if (document.hidden) { last = now(); return; }
+          if (v.error || err) return fin(no, v.error || err);
+          if (now() - last > 8000) return fin(no, new Error('영상이 멈춤'));
+          if (v.paused && !v.ended) play();
+        }, 500);
+        v.onended = function () { fin(ok, false); };
+        id = v.requestVideoFrameCallback(function (ts, m) { id = null; my.wall = t0 + m.mediaTime * 1000; my.sh = null; fin(ok, true); });
+        if (v.ended) fin(ok, false); else if (v.paused) play();
+      });
+    };
+    try { v.playbackRate = Q.postRate || 1; v.defaultPlaybackRate = Q.postRate || 1; } catch (e) {}
+    try {
+      while (rep === my && await next()) {
+        if (rep !== my) return false;
+        my.n++;
+        if (my.wall < L[0][0] - 50) continue;                                       // 각도 기록이 시작되기 전
+        if (my.wall > end + 200) break;
+        var shkR = postAngle(my.wall);
+        if (postNeed()) {
+          v.pause();
+          burstStep(); pickAt(shkR);
+          for (var b; rep === my && (b = postDue(false));) await postMerge(my, b);
+          if (rep !== my) return false;
+          var pr = bst ? 1 : (Q.postRate || 1); if (v.playbackRate !== pr) try { v.playbackRate = pr; } catch (e) {}   // 겹칠 프레임은 바로 이어진 것으로
+        }
+        if (now() - stopAt > 200) { stopAt = now(); pickProgress(Math.max(0, Math.min(99, Math.round(100 * (my.wall - L[0][0]) / Math.max(1, end - L[0][0]))))); }
+      }
+      if (rep !== my) return false;
+      if (bst) { var bl = bst; bst = null; if (bl.frames.length >= 2) postHold(bl); else { bl.frames.forEach(function (c) { c.width = 0; }); hdSingle(bl, '끝'); } }
+      for (var b3; rep === my && (b3 = postDue(true));) await postMerge(my, b3);
+      if (rep !== my) return false;
+      if (!my.n) throw new Error('영상에서 프레임이 안 나옴');
+      return true;
+    } finally {
+      try { v.pause(); } catch (e) {}
+      my.held.forEach(postFree); my.held = [];
+      var sec = (now() - T0) / 1000, rows = Object.keys(PF ? PF.parts : {}).sort(function (a, b) { return PF.parts[b].sum - PF.parts[a].sum; }).map(function (k) { var o = PF.parts[k]; return k + ' ' + o.n + '회 · 합 ' + Math.round(o.sum) + 'ms · 최대 ' + Math.round(o.max); });
+      if (Q.perf) { Q.perf.post = { sec: +sec.toFixed(1), frames: my.n, parts: rows }; Q.perf.parts.push('— 촬영 뒤 정리 ' + sec.toFixed(1) + '초 · 영상 ' + my.n + '장 확인'); Q.perf.parts = Q.perf.parts.concat(rows); }
+      console.log(TAG + ' [360 정리] ' + sec.toFixed(1) + '초 · 영상 ' + my.n + '장 확인 · 칸 ' + Object.keys(got).length + '/' + T.length + ' · 띠 ' + strip.length + '\n  ' + rows.join('\n  '));
+    }
+  }
+  function liteFinish() {
+    if (liteBusy) return;
+    var n = Object.keys(seen).length, few = n < 4;
+    if (few && (!finishArmed || now() - finishArmed > 4000)) {
+      finishArmed = now();
+      toast('지나간 칸 ' + n + '개 — 앱 분석에는 정면·양옆·뒤 4칸 이상 필요해요. 계속 돌거나, 그대로 끝내려면 [끝내기]를 한 번 더');
+      return;
+    }
+    liteBusy = true; running = false; if (raf) { cancelAnimationFrame(raf); raf = null; }
+    W.removeEventListener('deviceorientation', onOri, true); W.removeEventListener('devicemotion', onMot, true);
+    pickOpen();                                                                    // (12-24 pick) 촬영 화면을 닫고 안내창으로
+    try { var tr = stream && stream.getVideoTracks()[0]; if (tr && tr.getSettings) liteTrack = Object.assign({}, tr.getSettings()); } catch (e) {}
+    var myOv = ov;
+    pcRecStop(function (blob) {
+      if (!ov || ov !== myOv) return;
+      liteBlob = blob; if (PF && blob) { PF.recBytes = blob.size; PF.recChunks = PF.recChunks || 1; }
+      pfReport(true);
+      camSeq++; if (camWatch) { clearTimeout(camWatch); camWatch = null; } stopCam();   // 카메라를 꺼서 정리가 빨리 끝나게
+      if (few) { finishArmed = now(); finishSet(); return; }
+      var done = function () { finishArmed = now(); finishSet(); };                 // 칸이 모자라도 다시 묻지 않고 끝냄(카메라는 이미 꺼짐)
+      if (!blob || !angLog.length) { console.warn(TAG + ' [360 정리] 녹화가 비어 있음'); Q.post = false; done(); return; }
+      postRun(blob).then(function (ok) { if (ok && ov === myOv) done(); }, function (e) {
+        if (ov !== myOv) return;
+        Q.post = false; console.warn(TAG + ' [360 정리] 녹화를 다시 돌리지 못함 — 다음 촬영은 예전 방식(촬영 중 처리)으로', e);
+        done(); setTimeout(function () { toast('녹화에서 사진을 다 못 골랐어요 — 결과가 이상하면 한 번 더 찍어 주세요'); }, 700);
+      });
+    });
+  }
+  function finish() { if (lite) liteFinish(); else finishSet(); }
+  function finishSet() {
     burstFlush();                   // (2026-11-08) 뒤에서 평균 중인 칸 마무리
     var keys = Object.keys(got);
     if (keys.length < 4) {
-      /* (12-23 toast) 예전: 안내만 띄우고(그나마 가려져 안 보임) 끝내지 않음 → 처음 누르면 빈 칸을 알려 주고, 4초 안에 다시 누르면 그대로 끝냄(저장 안 함) */
+      /* (12-22 toast) 예전: 안내만 띄우고(그나마 가려져 안 보임) 끝내지 않음 → 처음 누르면 빠진 칸을 보여 주고, 4초 안에 다시 누르면 그대로 끝냄 */
       if (!finishArmed || now() - finishArmed > 4000) {
         finishArmed = now();
         var miss = T.filter(function (d) { return !got[d]; }).length;
-        toast('찍힌 칸 ' + keys.length + '개 — 정면·양옆·뒤 4칸 이상 필요해요(빈 칸 ' + miss + '). 계속 돌거나, 그대로 끝내려면 [끝내기]를 한 번 더');
+        toast('찍힌 칸 ' + keys.length + '개 — 앱 분석에는 정면·양옆·뒤 4칸 이상 필요해요(빈 칸 ' + miss + '). 계속 돌거나, 그대로 끝내려면 [끝내기]를 한 번 더');
         return;
       }
       finishArmed = 0;
-      pfReport(true);               // (12-22 perf)
+      if (!lite) pfReport(true);    // (12-22 perf)
+      if (pcOn() && (pcRec || liteBlob)) pcFinish(appSign(), null, null, null);
+      var hadPc = pcOn();
       close();
-      setTimeout(function () { toast('끝냄 — 칸이 모자라 저장하지 않았어요'); }, 50);
+      setTimeout(function () { toast(hadPc ? '끝냄 — 칸이 모자라 앱 분석은 건너뜀 · PC용 녹화는 저장 중' : '끝냄 — 칸이 모자라 저장하지 않았어요'); }, 50);
       return;
     }
     finishArmed = 0;
-    pfReport(true);                 // (12-22 perf) 촬영 중 처리 시간 요약
+    if (!lite) pfReport(true);      // (12-22 perf) 촬영 중 처리 시간 요약
     var s = appSign(), frames = keys.map(function (k) { var f = got[k], o = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA }; if (f.noise) o.noise = f.noise; if (f.burst) o.burst = f.burst; return o; });   // (2026-11-24 noise) 잡음 지도도 세트에
     var fz = null, loop = null;
+    var pcLin = null;   // (2026-12-22 pc360) 회전량 → 진짜 각도 식(한 바퀴 맞춤이 됐을 때)
     /* (2026-11-16 loop) 출발 정면 + 한 바퀴 돌아온 정면 → 회전량 비례로 각도 고침 */
     try {
       var F0 = fronts[0], F1 = fronts[1] || fronts[-1];
@@ -1505,6 +1776,7 @@ var SHOT360 = (function () {
         strip.forEach(function (f) { var o2 = { deg: wrap(s * f.raw), url: f.url, sharp: Math.round(f.sharp), time: f.time, w: f.w, h: f.h, zoom: f.zoom, _hA: f.hA, _gA: f.gA, strip: true }; if (f.noise) o2.noise = f.noise; if (f.burst) o2.burst = f.burst; frames.push(o2); });
         var P1 = s * (R(F1) - R(F0)), dir = P1 >= 0 ? 1 : -1, A0 = F0.yaw, A1 = F1.yaw + 360 * dir, scale = (A1 - A0) / P1;
         if (Math.abs(P1) > 200 && scale >= Q.loopScaleMin && scale <= Q.loopScaleMax) {
+          pcLin = { kG: kG || 0, s: s, R0: R(F0), A0: A0, scale: scale };
           /* (11-16 loop2) 기준점 = 출발 정면 · 얼굴로 잰 ±45° 장들 · 돌아온 정면. x = 센서 진행(s·(R−R0)) · y = 얼굴 각도(풀어 쓴 값) */
           var lin = function (x) { return A0 + scale * x; }, X = function (o) { return s * (R(o) - R(F0)); };
           var anc = [{ x: 0, y: A0, n: '출발 정면' }], chk = [], sideFrames = [];
@@ -1565,6 +1837,7 @@ var SHOT360 = (function () {
         (noNz.length ? ' · ⚠ 얼굴로 고른 ' + noNz.join('·') + ' 장은 겹치기가 안 끝나 평균·잡음 지도 없음(SHOT360.faceBurst)' : '') + ' (끄기 SHOT360.noise=false)');
     } catch (e) {}
     var set = { version: 1, at: Date.now(), cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, widest: Q.widest === true, hd: hdN, hdStacked: hdSr }, stepDeg: Q.stepDeg, sign: s, signAuto: !Q.sign && !userFlip && signN >= 2, sensor: sensorOk, frames: frames, frontSeek: fz, loop: loop };
+    pcFinish(s, pcLin, fz, loop);
     if (loop) console.log(TAG + ' 0°↔360° 맞춤(' + (loop.src === 'gyro' ? '자이로 회전량' : '방위 누적') + ') — 출발 정면 yaw ' + loop.yaw0 + '° · 돌아온 정면 yaw ' + loop.yaw1 + '° · 센서 ' + loop.sensorDeg + '° / 진짜 ' + loop.trueDeg + '° → 표류 ' + loop.drift + '°를 돈 양 비례로 나눔(×' + loop.scale + ') · ' + loop.sec + '초' +
       (loop.speed ? ' · 속도 °/s p10 ' + loop.speed.p10 + ' / 중앙 ' + loop.speed.mid + ' / p90 ' + loop.speed.p90 : '') + ' · 기준점 ' + loop.anchors.join(' → ') + (loop.sideCheck.length ? ' · ±45° 센서 체크: ' + loop.sideCheck.join(' | ') : ' · ±45° 얼굴 못 잼(두 정면만)') + ' · 띠 ' + loop.strip + '장' + (loop.headingVsGyro ? ' · 자이로/방위 ' + loop.headingVsGyro : '') + ' (끄기 SHOT360.loop=false)');
     else if (Q.loop && !(fronts[1] || fronts[-1])) console.log(TAG + ' 0°↔360° 맞추기 안 함 — 한 바퀴 돌아온 정면을 못 찾음(정면까지 돌아와서 [끝내기]) · 예전 방식');
@@ -1574,7 +1847,116 @@ var SHOT360 = (function () {
     close();
     Q.applySet(set).then(function (ok) { if (ok) { Q.saveSet(set).then(refreshRow, refreshRow); try { if (W.PREP_EARLY) W.PREP_EARLY.start('360 촬영'); } catch (e) {} } });   // (2026-10-28) 바로 분석 시작
   }
-  function stopCam() { try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
+  /* (12-22 pc360c) PC용 세트 = 폰 방향 기록 + 녹화 영상 — [끝내기] 때(close 전에 녹화를 멈춤) */
+  function pcFinish(s, pcLin, fz, loop) {
+    if (!pcOn()) return;
+    try {
+      var t0 = pcRecT0;
+      var pf = pcStrip.map(function (o, i) {
+        var deg = pcLin ? wrap(pcLin.A0 + pcLin.scale * pcLin.s * ((pcLin.kG ? o.gA * pcLin.kG : o.hA) - pcLin.R0)) : wrap(s * o.raw - (fz ? fz.zero : 0));
+        var o2 = Object.assign({ i: i, deg: +deg.toFixed(2) }, o);
+        o2.tw = o.time - t0;   // (12-23 t0) 영상 0초 = start()를 부른 순간 — pcRecStart 참고(onstart 기준은 폰에서 4초 어긋났음)
+        return o2;
+      });
+      var faces = [], addF = function (kind, o) { if (o && typeof o.yaw === 'number') faces.push({ kind: kind, tw: o.time - t0, yaw: +o.yaw.toFixed(1), pitch: +(o.pitch || 0).toFixed(1) }); };
+      Object.keys(fronts).forEach(function (k3) { addF('front', fronts[k3]); });
+      Object.keys(sides).forEach(function (k3) { addF('side' + k3, sides[k3]); });
+      addF('frontBest', frontBest);
+      var track = null; try { var tr0 = stream && stream.getVideoTracks()[0], ts0 = liteTrack || (tr0 && tr0.getSettings ? tr0.getSettings() : null); if (ts0) { track = Object.assign({}, ts0); delete track.deviceId; delete track.groupId; } } catch (e) {}
+      var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
+      var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track, shutter: Q.cam.shutter || null, lens: Q.cam.lens || null },
+        sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '',
+        perf: Q.perf || null, shake: pcShake.map(function (a) { return [a[0] - t0, a[1]]; }), shakeMed: +shakeMed().toFixed(4) };   // (12-23 shake) 20회/초 [녹화 ms, 흔들림]   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
+      Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
+      var recEnd = lite ? function (cb) { var b0 = liteBlob; liteBlob = null; cb(b0); } : pcRecStop;   // (12-23 post) 녹화는 이미 멈춤
+      recEnd(function (blob) {
+        pcBusy = '';
+        if (!blob) { console.warn(TAG + ' [PC용] 녹화 영상이 없음'); toast('PC용 녹화 영상이 없습니다'); refreshRow(); return; }
+        pcSet.video = blob; pcSet.mime = blob.type; pcSet.videoMB = +(blob.size / 1048576).toFixed(1);
+        Q.pcSet = pcSet;
+        console.log(TAG + ' [PC용] 영상 ' + pcSet.videoMB + 'MB(' + blob.type + ') · 기록 ' + pf.length + '개(' + Q.pcStripDeg + '°마다 · 폰 방향 ' + pf.filter(function (f) { return f.ori; }).length + ') · 각도 기준 ' + pcSet.degFrom + ' — [PC용 영상]·[PC용 정보]');
+        toast('PC용 준비 완료 — 영상 ' + pcSet.videoMB + 'MB');
+        refreshRow();
+        Q.savePc(pcSet).then(function () { refreshRow(); }, function (e) { console.warn(TAG + ' [PC용] 기기에 저장 못 함(용량) — 이 화면에서 바로 받으세요(새로고침하면 사라짐)', e); toast('PC용은 지금 바로 받으세요(저장 공간 부족)'); });
+      });
+    } catch (e) { console.warn(TAG + ' [PC용] 세트 만들기 실패', e); pcRecDiscard(); }
+  }
+  /* ── (12-25 shutter) 짧은 셔터 — 설명은 설정 쪽 ──────────────────────────────── */
+  try { var shQ = /[?&]shutter=(\d+)\b/.exec(location.search); if (shQ) Q.shutter = +shQ[1]; } catch (e) {}
+  var shut = null, shutCv = null;
+  function shutLuma() {             // 화면 가운데(머리 자리)의 평균 밝기 0~255
+    if (!vid || !(vid.videoWidth > 0) || vid.readyState < 2) return null;
+    try {
+      if (!shutCv) { shutCv = document.createElement('canvas'); shutCv.width = shutCv.height = 24; }
+      var x = shutCv.getContext('2d'), w = vid.videoWidth, h = vid.videoHeight, d, i, a = 0;
+      x.drawImage(vid, w * .2, h * .12, w * .6, h * .56, 0, 0, 24, 24); d = x.getImageData(0, 0, 24, 24).data;
+      for (i = 0; i < d.length; i += 4) a += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
+      return a / 576;
+    } catch (e) { return null; }
+  }
+  function shutSplit(P, cp) {       // 필요한 빛(노출×ISO)을 셔터와 ISO로 나눔. 노출 단위 = 100µs
+    var et = cp.exposureTime, is = cp.iso, lo = Math.max(1, is.min || 1), hi = Math.max(lo, Math.min(is.max, Q.shutterIso)), e = 1e4 / Q.shutter, slow = Math.max(e, 1e4 / Q.shutterSlow), i = P / e;
+    if (i < lo) { i = lo; e = P / lo; } else if (i > hi) { i = hi; e = Math.min(P / hi, slow); }
+    e = Math.min(et.max, Math.max(et.min || 1, e));
+    if (is.step > 0) i = lo + Math.round((i - lo) / is.step) * is.step;
+    return { e: Math.round(e * 10) / 10, i: Math.min(hi, Math.round(i)), max: hi * Math.min(slow, et.max), min: lo * (et.min || 1) };
+  }
+  function shutNote() { Q.cam.shutter = shut ? { state: shut.state, want: Q.shutter, exposure: shut.e || null, iso: shut.i || null, ref: shut.ref || null, auto: shut.auto, caps: shut.caps, log: shut.log } : null; }
+  function shutAuto(my, why) {      // 자동 노출로 되돌림
+    my.state = 'auto:' + why; my.e = my.i = null; if (my.timer) { clearTimeout(my.timer); my.timer = null; }
+    if (my === shut) shutNote();
+    console.log(TAG + ' [셔터] 자동 노출 — ' + why);
+    if (my.touched) try { my.tr.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }).then(null, function () {}); } catch (e) {}
+  }
+  function shutSet(my, P, next) {
+    var o = shutSplit(P, my.cp), vw = vid ? vid.videoWidth : 0; my.P = Math.min(o.max, Math.max(o.min, P)); my.touched = true;
+    my.tr.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: o.e, iso: o.i }] }).then(function () {
+      if (my !== shut) return;
+      var st = {}; try { st = my.tr.getSettings(); } catch (e) {}
+      if (st.exposureMode && st.exposureMode !== 'manual') { shutAuto(my, '기기가 수동 노출을 안 받음'); return; }
+      if (vw && vid && vid.videoWidth && vid.videoWidth !== vw) { shutAuto(my, '영상 크기가 바뀜'); return; }
+      my.state = 'manual'; my.e = o.e; my.i = o.i; my.max = o.max; my.min = o.min; my.log.push([Date.now(), o.e, o.i]); if (my.log.length > 60) my.log.shift(); shutNote();
+      next();
+    }, function (e) { if (my === shut) shutAuto(my, '거절됨 ' + ((e && e.name) || '')); });
+  }
+  function shutOpen(s) {
+    shut = null; Q.cam.shutter = null; Q.cam.lens = null;
+    var tr = s.getVideoTracks()[0], cp = null, my;
+    if (!tr) return;
+    try { cp = tr.getCapabilities ? tr.getCapabilities() : null; } catch (e) {}
+    var lens = Q.cam.lens = { label: tr.label || '', zoom: cp && cp.zoom ? [cp.zoom.min, cp.zoom.max] : null, all: [] };   // 초광각으로 열리는지 확인용
+    try { navigator.mediaDevices.enumerateDevices().then(function (l) { lens.all = l.filter(function (d) { return d.kind === 'videoinput'; }).map(function (d) { return d.label; }); }, function () {}); } catch (e) {}
+    if (!(Q.shutter > 0)) return;
+    my = shut = { tr: tr, cp: cp, state: 'meter', log: [], n: 0, timer: null, touched: false };
+    if (!cp || !cp.exposureTime || !cp.iso || !(cp.exposureTime.max > 0) || !(cp.iso.max > 0) || (cp.exposureMode || []).indexOf('manual') < 0) { shutAuto(my, '이 기기·브라우저는 셔터 조절 없음'); return; }
+    my.caps = { exposure: [cp.exposureTime.min, cp.exposureTime.max], iso: [cp.iso.min, cp.iso.max] };
+    var again = function (ms) { my.timer = setTimeout(step, ms); };
+    function step() {
+      my.timer = null;
+      if (my !== shut) return;
+      var y = shutLuma(), st, P;
+      if (y == null) { again(300); return; }
+      if (my.state === 'meter') {   // 자동 노출이 자리 잡은 밝기를 기준으로 삼음
+        try { st = tr.getSettings(); } catch (e) { st = {}; }
+        if (!(st.exposureTime > 0) || !(st.iso > 0)) { if (++my.n > 5) shutAuto(my, '노출 값을 못 읽음'); else again(300); return; }
+        my.auto = { exposure: st.exposureTime, iso: st.iso, luma: Math.round(y) }; my.ref = Math.min(140, Math.max(85, Math.round(y)));
+        shutSet(my, st.exposureTime * st.iso, function () { again(500); });
+        return;
+      }
+      /* 도는 동안 밝기가 바뀌면(창문·그늘) ISO로 따라감. 촬영 중에는 2초에 한 번·조금씩만(4K 화면을 읽는 데 드는 시간 때문) */
+      var k = Math.pow(my.ref / Math.max(4, y), 2.2), lim = running ? 1.5 : 2.5, wait = running ? 2000 : 600;
+      if (y < my.ref * .7 && my.P >= my.max * .98) { if (++my.dark >= 2) { shutAuto(my, '너무 어두움'); return; } again(wait); return; }
+      my.dark = 0;
+      if (y > my.ref * .85 && y < my.ref * 1.15) { again(wait); return; }
+      P = my.P * Math.min(lim, Math.max(1 / lim, k));
+      if ((P > my.P && my.P >= my.max * .98) || (P < my.P && my.P <= my.min * 1.02)) { again(wait); return; }   // 이미 한계 — 같은 설정을 다시 안 보냄
+      shutSet(my, P, function () { again(wait); });
+    }
+    my.dark = 0; again(900);
+  }
+  function shutStop() { if (shut && shut.timer) clearTimeout(shut.timer); shut = null; }   // Q.cam.shutter(기록)는 남김
+  function shutText() { var o = Q.cam && Q.cam.shutter; return !o ? '자동' : o.state === 'manual' ? '1/' + Math.round(1e4 / o.exposure) + '초 · ISO ' + o.iso : '자동(' + o.state.replace('auto:', '') + ')'; }
+  function stopCam() { shutStop(); try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
 
   /* ── 카메라 열기 (2026-10-04 고침: "360 촬영을 켜면 카메라가 안 들어옴") ─────────────────
    * 예전에는 앱 카메라를 끄자마자 딱 한 번 getUserMedia를 부르고, 실패하거나 영상이 안 나와도 그대로였습니다.
@@ -1658,6 +2040,7 @@ var SHOT360 = (function () {
         else Q.cam.zoom = st.zoom || 1; });
         else s.getVideoTracks().forEach(function (tr) { var st2 = tr.getSettings ? tr.getSettings() : {}; Q.cam.zoom = st2.zoom || 1; }); } catch (e) {}
       try { s.getVideoTracks().forEach(function (t) { t.onended = function () { if (ov && stream === s) camFail('카메라가 끊겼습니다 — [카메라 다시 열기]를 눌러 주세요'); }; }); } catch (e) {}
+      try { shutOpen(s); } catch (e) { shut = null; }                        // (12-25 shutter)
       try { vid.srcObject = s; } catch (e) { try { vid.src = URL.createObjectURL(s); } catch (x) {} }
       vid.onloadedmetadata = function () { playVid(); camReady(); };
       vid.onplaying = camReady;
@@ -1692,12 +2075,14 @@ var SHOT360 = (function () {
   Q._overlayOpen = function () { return !!ov; };   // initCamera(05) 맨 앞에서 확인
   function close() {
     running = false; if (raf) { cancelAnimationFrame(raf); raf = null; }
+    if (rep) { try { URL.revokeObjectURL(rep.url); } catch (e) {} rep = null; } lite = false; liteBlob = null; liteBusy = false; angLog = [];   // (12-23 post)
     if (hdTimer) { clearTimeout(hdTimer); hdTimer = null; } hdJobs = [];
+    pcRecDiscard();                                                          // (12-22 pc360c) 끝내기는 pcFinish에서 먼저 멈춤 — 여기 남은 건 취소
     W.removeEventListener('deviceorientation', onOri, true);
     W.removeEventListener('devicemotion', onMot, true);
     camSeq++; if (camWatch) { clearTimeout(camWatch); camWatch = null; }
     if (camGuard) { clearInterval(camGuard); camGuard = null; }
-    stopCam();
+    stopCam(); pickEnd();
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
     ov = null; vid = null; guideEl = null; guideKind = ''; btnCam = null; tapEl = null; Q.cam.ok = false;
     // 후면 카메라가 놓일 틈을 주고 앱의 앞 카메라를 다시 켬(바로 켜면 실패하는 기기가 있음) — 실패하면 한 번 더
@@ -1779,6 +2164,17 @@ var SHOT360 = (function () {
       if (set && set.frames) rowEl.appendChild(small_btn('저장된 360 세트 불러오기 (' + set.frames.length + ')', function () { Q.applySet(set); }));
       if ((typeof state !== 'undefined' && state.shots360) || (set && set.frames)) rowEl.appendChild(small_btn('내보내기', function () { Q.exportSet((typeof state !== 'undefined' && state.shots360) || set); }));
       rowEl.appendChild(small_btn('가져오기', function () { fileIn.click(); }));
+      if (pcOn()) {   // (12-22 pc360c) [PC용 영상] · [PC용 정보] — 둘 다 받아 같은 폴더에
+        var addPc = function (pc) {
+          if (!rowEl || (!pc && !pcBusy)) return;
+          ['pc360Btn', 'pc360Info'].forEach(function (id) { var o = document.getElementById(id); if (o) o.remove(); });
+          var lab = 'PC용 영상' + (pc && pc.videoMB ? ' (' + pc.videoMB + 'MB)' : '');
+          var b = small_btn(lab, function () { Q.exportPcVideo(Q.pcSet || pc); }); b.id = 'pc360Btn'; b.dataset.label = lab; rowEl.appendChild(b);
+          var b2 = small_btn('PC용 정보', function () { Q.exportPcInfo(Q.pcSet || pc); }); b2.id = 'pc360Info'; rowEl.appendChild(b2);
+          setPcBtn();
+        };
+        if (Q.pcSet || pcBusy) addPc(Q.pcSet); else Q.loadPc().then(function (pc) { if (pc && pc.samples) addPc(pc); });
+      }
       if (Q.perf) {   // (12-23 perf) 진단 패널까지 못 가는 촬영(얼굴 없음 등)에서도 바로 보이게
         var pb = small_btn('성능 기록', function () {
           var txt = Q.perf.summary + '\n' + Q.perf.parts.join('\n');

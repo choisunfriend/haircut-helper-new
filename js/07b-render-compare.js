@@ -521,6 +521,8 @@ function toggleDiagInfoBase(){
      부를 수 있으면 8/25에 [스타일스펙]이 당한 것과 같은 일이 된다(208초 녹화에
      숫자가 한 줄도 안 남음). 그래서 <b>패널에</b> 올린다. 새로 재지 않는다 —
      목록 길이·서명·지난 패스의 모임 최저값을 읽기만 한다. */
+  /* (2026-12-22 perf) 360 촬영 처리 시간 — 폰에 콘솔이 없어 패널에 올림(05 SHOT360.perf · 마지막 촬영 1회분) */
+  try { const P = window.SHOT360 && window.SHOT360.perf; if(P){ lines.push(P.summary.replace(/^\S+ /, '')); P.parts.forEach(r => lines.push('  ' + r)); lines.push(''); } } catch(e) {}
   lines.push(piecePanelLines().join('\n'));
   lines.push('');
   /* (2026-09-01 3차) 화면대조를 <b>맨 위</b>에 둔다 — 지금 붙잡고 있는 문제라
