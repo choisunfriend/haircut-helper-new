@@ -290,7 +290,51 @@ var SHAPE_SPEC = (function () {
       }
       console.warn(TAG + ' 이 기기에 가닥 데이터가 없음 — 숫자(cm)로 입힘'); toast(L('이 기기에 가닥 데이터가 없어 비슷한 길이로만 입혔어요', 'Strands are not on this device — applied by length only'));
     }
-    return asr0.apply(self, args);
+    var r = asr0.apply(self, args);
+    try { if (MANNEQUIN.on) syncMannequinBtn(); } catch (e) {}              // 버튼 표시를 지금 상태로(걸면 OFF · 풀면 ON)
+    return r;
+  };
+
+  /* ── [마네킹 초기화] 버튼 (12-25) — 사용자: "마네킨 미적용모드에서 저장된건데, 처음에 마네킨모드 on으로 시작되고 있어"
+   *  전체 가닥 스타일은 마네킹 머리를 하나도 안 쓰므로 버튼을 OFF로 보임. 누르면 ON = 맨 마네킹 · 다시 누르면 OFF = 그 스타일(움직인 슬라이더 · 지운 가닥까지).
+   *  (안에서는 MANNEQUIN.on을 켜 둠 — 끄면 얼굴 비키기 같은 "원본 머리" 보정이 저장한 가닥을 건드림)
+   *  손님 본인 머리는 스타일 화면의 [선택 안함]. 끄기 SHAPE_SPEC.mqBtn=false */
+  if (S.mqBtn === undefined) S.mqBtn = true;
+  var bs0 = STYLE_PATHS.btnSync, back = null;
+  STYLE_PATHS.btnSync = function () {
+    if (bs0) bs0.apply(this, arguments);
+    try {
+      if (!S.mqBtn || !active()) return;
+      var b = document.getElementById('mannequinBtn'); if (!b) return;
+      b.classList.remove('on'); if (b.textContent !== '마네킹 초기화 OFF') b.textContent = '마네킹 초기화 OFF';
+      b.title = '저장한 가닥 그대로 · 누르면 맨 마네킹';
+    } catch (e) {}
+  };
+  var tog0 = toggleMannequin;
+  toggleMannequin = function () { // eslint-disable-line no-global-assign
+    try {
+      if (S.mqBtn && active() && state.specAppliedId && ORIG_MQ.bare) {     // OFF(스타일) → ON(맨 마네킹)
+        var er = null; try { er = Array.from(ERASE_STRAND.keys); } catch (e) {}
+        var b = { id: state.specAppliedId, sel: state.selectedStyle, photo: state._hair3Dneutral, snap: snapshotForSpec(), curl: state._globalCurl, erase: er };
+        turn++; ORIG_MQ.bare(); back = b;
+        try { var t = document.getElementById('adjustStyleTag'); if (t) t.textContent = L('마네킹', 'Mannequin'); } catch (e) {}
+        if (typeof buildGyPanel === 'function') buildGyPanel();
+        return;
+      }
+      var k = back; back = null;
+      if (S.mqBtn && k && MANNEQUIN.on && !state.specAppliedId && k.sel === state.selectedStyle && k.photo === state._hair3Dneutral && shapeOf(k.id)) {   // ON → OFF(그 스타일로)
+        S.load(shapeOf(k.id).id).then(function () {
+          if (state.specAppliedId || k.photo !== state._hair3Dneutral || k.sel !== state.selectedStyle) return;
+          applyStyleSpecAndRender(k.id); if (state.specAppliedId !== k.id) return;
+          state.sections = k.snap.sections; state.stylingByView = k.snap.stylingByView; if (k.snap.fade && state.fade) Object.assign(state.fade, k.snap.fade); state._globalCurl = k.curl;
+          try { if (typeof bindStylingToCurrentView === 'function') bindStylingToCurrentView(); } catch (e) {}
+          try { if (k.erase) k.erase.forEach(function (x) { ERASE_STRAND.keys.add(x); }); } catch (e) {}
+          bump(); if (typeof buildGyPanel === 'function') buildGyPanel(); combRefresh();
+        });
+        return;
+      }
+    } catch (e) { ST.err = '마네킹 버튼: ' + (e && e.message || e); console.warn(TAG + ' 마네킹 버튼 — 예전 방식으로', e); }
+    return tog0.apply(this, arguments);
   };
 
   /* ── 재기 — 지금 보이는 가닥을 저장했다가 풀어 원본과 비교 ─────────────── */

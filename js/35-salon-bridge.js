@@ -11,7 +11,7 @@
 // 21-body-base.js(BODY_SHOP·openShopPanel·closeShopPanel·buildBodyGarmentRack),
 // 16-style-spec-diag.js(STYLE_SPECS), 17a-mannequin.js(applyStyleSpecAndRender) 다음에 불러야 함.
 // ============================================================================
-const SALON_BRIDGE = { on: true, path: '/salons', closeAfterApply: true, maxBytes: 512 * 1024 }; // (2026-11-01) 앱이 원본을 재서 만든 스타일은 수십 KB — 넉넉히
+const SALON_BRIDGE = { on: true, path: '/salons', closeAfterApply: true, maxBytes: 1024 * 1024 }; // (12-25) 512KB → 1MB · // (2026-11-01) 앱이 원본을 재서 만든 스타일은 수십 KB — 넉넉히
 // 앱 언어(uiLang)를 따름 — 영어: en · 한국어: ko
 function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang === 'en' ? en : ko; } catch (e) { return ko; } }
 
