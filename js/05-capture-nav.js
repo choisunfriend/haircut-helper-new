@@ -495,6 +495,12 @@ var SHOT360 = (function () {
           쌓기는 hdSliceMs씩 끊어 뒤에서(링 화면 안 멈춤) · 밀린 일이 hdQueue개면 그 칸은 한 장 그대로 · [끝내기] 때 남은 건 바로 마무리.
        끄기 SHOT360.hd=false(조각 없음 = 예전 그대로) · 쌓기만 끄기 SHOT360.hdSr=1 · 진단 콘솔 "[360 촬영] 머리 조각" 줄 · state.shots360.frames[i].hd */
     hiVideo: true, videoW: 3840, videoH: 2160,
+    /* (12-25 shutter) 셔터를 짧게 고정해 번짐을 줄임 — 사용자: "한 바퀴를 35~40초로 천천히 돌기 → 사람들한테 이걸 강요할 수는 없어"
+       측정(12-25 의자, 24초에 한 바퀴): 연속 장 사이 이동 중앙 21px(4K) · 기록된 노출 25ms(1/40초)면 한 장에 8~9px 번짐. ISO는 55로 여유가 있었음.
+       shutter 목표 분모(120 = 1/120초, 국내 60Hz 조명의 깜빡임 주기와 같아 줄무늬가 안 생김) · 모자란 밝기는 ISO로(shutterIso까지) → 그래도 모자라면 shutterSlow(1/60초)까지
+       → 그래도 어두우면 자동 노출로 돌아감. 못 쓰는 기기(아이폰 등)는 예전 그대로 자동. 끄기 SHOT360.shutter=0 또는 주소 ?shutter=0 · 다른 값 ?shutter=200
+       결과는 PC용 정보 파일의 cam.shutter, 렌즈 이름은 cam.lens */
+    shutter: 120, shutterSlow: 60, shutterIso: 800,
     hd: true, hdSide: 0.46, hdUp: 0.25, hdDown: 2.1, hdMaxPx: 1500000, hdJpeg: 0.95,
     hdSr: 2, hdSrMin: 1.25, hdSrMaxPx: 3000000, hdBlock: 48, hdR1: 3, hdFlat: 1.5, hdRej: 1.6, hdLam: 0.08, hdQueue: 2, hdSliceMs: 10,
     /* (12-23 post) 촬영 중에는 녹화 + 각도 기록만 — 사용자: "촬영부하때문에 처리한거야. 분석해줘" → "1번 처리해봐"
@@ -1537,10 +1543,10 @@ var SHOT360 = (function () {
     var line = TAG + ' [360 성능] ' + sec.toFixed(1) + '초 · 화면 갱신 ' + (g.length / sec).toFixed(1) + '회/초(간격 중앙 ' + pct(g, .5).toFixed(0) + 'ms · 90% ' + pct(g, .9).toFixed(0) + ' · 최대 ' + Math.round(Math.max.apply(null, g.concat([0]))) + ' · 100ms 넘게 멈춤 ' + long + '번)' +
       ' · 카메라가 준 장 ' + (PF.vfcOn ? (PF.vfc / sec).toFixed(1) + '장/초' : '잴 수 없음') + ' · 영상 ' + (vid ? vid.videoWidth + '×' + vid.videoHeight : '-') +
       (pcRec || PF.recChunks ? ' · 녹화 ' + (PF.recBytes / 1048576).toFixed(1) + 'MB(' + (PF.recBytes * 8 / 1e6 / sec).toFixed(1) + 'Mbps)' : '') +
-      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-') + ' · 손 떨림 평소 ' + shakeMed().toFixed(2) + '(기록 ' + shkHist.length + ')';
+      ' · 기기 코어 ' + (navigator.hardwareConcurrency || '-') + ' · 메모리 ' + (navigator.deviceMemory || '-') + 'GB · 선명도 ' + (shMode || '-') + ' · 셔터 ' + shutText() + ' · 손 떨림 평소 ' + shakeMed().toFixed(2) + '(기록 ' + shkHist.length + ')';
     console.log(line + (final ? '\n  ' + rows.join('\n  ') : (rows.length ? ' · 가장 무거운 것: ' + rows[0] : '')));
     if (final) Q.perf = { summary: line, parts: rows, gaps: { p50: pct(g, .5), p90: pct(g, .9), long: long }, camFps: PF.vfcOn ? PF.vfc / sec : null };
-    if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
+    if (final) { var top = rows[1] || rows[0] || ''; setTimeout(function () { toast('셔터 ' + shutText() + ' · 촬영 성능: 카메라 ' + (PF && PF.vfcOn ? (PF.vfc / sec).toFixed(0) + '장/초' : '?') + ' · 화면 ' + (g.length / sec).toFixed(0) + '회/초 · 가장 무거움 ' + top.split(' · ')[0] + ' (진단 패널에 전체)'); }, 600); }
   }
   burstStep = pfWrap('연속프레임 받기', burstStep); burstMerge = pfWrap('연속프레임 평균', burstMerge); takeFor = pfWrap('칸 사진 뜨기(30°)', takeFor);
   grabFrame = pfWrap('프레임 뜨기(1280)', grabFrame); sharpness = pfWrap('선명도 재기', sharpness); faceVote = pfWrap('좌우 판정(얼굴)', faceVote);
@@ -1858,7 +1864,7 @@ var SHOT360 = (function () {
       addF('frontBest', frontBest);
       var track = null; try { var tr0 = stream && stream.getVideoTracks()[0], ts0 = liteTrack || (tr0 && tr0.getSettings ? tr0.getSettings() : null); if (ts0) { track = Object.assign({}, ts0); delete track.deviceId; delete track.groupId; } } catch (e) {}
       var ua = ''; try { ua = navigator.userAgent; } catch (e) {}
-      var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track },
+      var pcSet = { kind: 'pc360v', version: 2, at: Date.now(), ua: ua, cam: { vw: vid ? vid.videoWidth : 0, vh: vid ? vid.videoHeight : 0, zoom: Q.cam.zoom || null, track: track, shutter: Q.cam.shutter || null, lens: Q.cam.lens || null },
         sign: s, degFrom: pcLin ? 'loop' : (fz ? 'front' : 'sensor'), loop: loop, lin: pcLin, stepDeg: Q.pcStripDeg, faces: faces, samples: pf, video: null, mime: '',
         perf: Q.perf || null, shake: pcShake.map(function (a) { return [a[0] - t0, a[1]]; }), shakeMed: +shakeMed().toFixed(4) };   // (12-23 shake) 20회/초 [녹화 ms, 흔들림]   // (12-23 perf) 사용자: "얼굴이 안들어가니까 진행이 안돼. 그래서 진단패널을 못찾앗어" — 성능 기록을 PC용 정보 파일에도
       Q.pcSet = null; pcBusy = '영상 정리 중'; refreshRow();
@@ -1875,7 +1881,82 @@ var SHOT360 = (function () {
       });
     } catch (e) { console.warn(TAG + ' [PC용] 세트 만들기 실패', e); pcRecDiscard(); }
   }
-  function stopCam() { try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
+  /* ── (12-25 shutter) 짧은 셔터 — 설명은 설정 쪽 ──────────────────────────────── */
+  try { var shQ = /[?&]shutter=(\d+)\b/.exec(location.search); if (shQ) Q.shutter = +shQ[1]; } catch (e) {}
+  var shut = null, shutCv = null;
+  function shutLuma() {             // 화면 가운데(머리 자리)의 평균 밝기 0~255
+    if (!vid || !(vid.videoWidth > 0) || vid.readyState < 2) return null;
+    try {
+      if (!shutCv) { shutCv = document.createElement('canvas'); shutCv.width = shutCv.height = 24; }
+      var x = shutCv.getContext('2d'), w = vid.videoWidth, h = vid.videoHeight, d, i, a = 0;
+      x.drawImage(vid, w * .2, h * .12, w * .6, h * .56, 0, 0, 24, 24); d = x.getImageData(0, 0, 24, 24).data;
+      for (i = 0; i < d.length; i += 4) a += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2];
+      return a / 576;
+    } catch (e) { return null; }
+  }
+  function shutSplit(P, cp) {       // 필요한 빛(노출×ISO)을 셔터와 ISO로 나눔. 노출 단위 = 100µs
+    var et = cp.exposureTime, is = cp.iso, lo = Math.max(1, is.min || 1), hi = Math.max(lo, Math.min(is.max, Q.shutterIso)), e = 1e4 / Q.shutter, slow = Math.max(e, 1e4 / Q.shutterSlow), i = P / e;
+    if (i < lo) { i = lo; e = P / lo; } else if (i > hi) { i = hi; e = Math.min(P / hi, slow); }
+    e = Math.min(et.max, Math.max(et.min || 1, e));
+    if (is.step > 0) i = lo + Math.round((i - lo) / is.step) * is.step;
+    return { e: Math.round(e * 10) / 10, i: Math.min(hi, Math.round(i)), max: hi * Math.min(slow, et.max), min: lo * (et.min || 1) };
+  }
+  function shutNote() { Q.cam.shutter = shut ? { state: shut.state, want: Q.shutter, exposure: shut.e || null, iso: shut.i || null, ref: shut.ref || null, auto: shut.auto, caps: shut.caps, log: shut.log } : null; }
+  function shutAuto(my, why) {      // 자동 노출로 되돌림
+    my.state = 'auto:' + why; my.e = my.i = null; if (my.timer) { clearTimeout(my.timer); my.timer = null; }
+    if (my === shut) shutNote();
+    console.log(TAG + ' [셔터] 자동 노출 — ' + why);
+    if (my.touched) try { my.tr.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }).then(null, function () {}); } catch (e) {}
+  }
+  function shutSet(my, P, next) {
+    var o = shutSplit(P, my.cp), vw = vid ? vid.videoWidth : 0; my.P = Math.min(o.max, Math.max(o.min, P)); my.touched = true;
+    my.tr.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: o.e, iso: o.i }] }).then(function () {
+      if (my !== shut) return;
+      var st = {}; try { st = my.tr.getSettings(); } catch (e) {}
+      if (st.exposureMode && st.exposureMode !== 'manual') { shutAuto(my, '기기가 수동 노출을 안 받음'); return; }
+      if (vw && vid && vid.videoWidth && vid.videoWidth !== vw) { shutAuto(my, '영상 크기가 바뀜'); return; }
+      my.state = 'manual'; my.e = o.e; my.i = o.i; my.max = o.max; my.min = o.min; my.log.push([Date.now(), o.e, o.i]); if (my.log.length > 60) my.log.shift(); shutNote();
+      next();
+    }, function (e) { if (my === shut) shutAuto(my, '거절됨 ' + ((e && e.name) || '')); });
+  }
+  function shutOpen(s) {
+    shut = null; Q.cam.shutter = null; Q.cam.lens = null;
+    var tr = s.getVideoTracks()[0], cp = null, my;
+    if (!tr) return;
+    try { cp = tr.getCapabilities ? tr.getCapabilities() : null; } catch (e) {}
+    var lens = Q.cam.lens = { label: tr.label || '', zoom: cp && cp.zoom ? [cp.zoom.min, cp.zoom.max] : null, all: [] };   // 초광각으로 열리는지 확인용
+    try { navigator.mediaDevices.enumerateDevices().then(function (l) { lens.all = l.filter(function (d) { return d.kind === 'videoinput'; }).map(function (d) { return d.label; }); }, function () {}); } catch (e) {}
+    if (!(Q.shutter > 0)) return;
+    my = shut = { tr: tr, cp: cp, state: 'meter', log: [], n: 0, timer: null, touched: false };
+    if (!cp || !cp.exposureTime || !cp.iso || !(cp.exposureTime.max > 0) || !(cp.iso.max > 0) || (cp.exposureMode || []).indexOf('manual') < 0) { shutAuto(my, '이 기기·브라우저는 셔터 조절 없음'); return; }
+    my.caps = { exposure: [cp.exposureTime.min, cp.exposureTime.max], iso: [cp.iso.min, cp.iso.max] };
+    var again = function (ms) { my.timer = setTimeout(step, ms); };
+    function step() {
+      my.timer = null;
+      if (my !== shut) return;
+      var y = shutLuma(), st, P;
+      if (y == null) { again(300); return; }
+      if (my.state === 'meter') {   // 자동 노출이 자리 잡은 밝기를 기준으로 삼음
+        try { st = tr.getSettings(); } catch (e) { st = {}; }
+        if (!(st.exposureTime > 0) || !(st.iso > 0)) { if (++my.n > 5) shutAuto(my, '노출 값을 못 읽음'); else again(300); return; }
+        my.auto = { exposure: st.exposureTime, iso: st.iso, luma: Math.round(y) }; my.ref = Math.min(140, Math.max(85, Math.round(y)));
+        shutSet(my, st.exposureTime * st.iso, function () { again(500); });
+        return;
+      }
+      /* 도는 동안 밝기가 바뀌면(창문·그늘) ISO로 따라감. 촬영 중에는 2초에 한 번·조금씩만(4K 화면을 읽는 데 드는 시간 때문) */
+      var k = Math.pow(my.ref / Math.max(4, y), 2.2), lim = running ? 1.5 : 2.5, wait = running ? 2000 : 600;
+      if (y < my.ref * .7 && my.P >= my.max * .98) { if (++my.dark >= 2) { shutAuto(my, '너무 어두움'); return; } again(wait); return; }
+      my.dark = 0;
+      if (y > my.ref * .85 && y < my.ref * 1.15) { again(wait); return; }
+      P = my.P * Math.min(lim, Math.max(1 / lim, k));
+      if ((P > my.P && my.P >= my.max * .98) || (P < my.P && my.P <= my.min * 1.02)) { again(wait); return; }   // 이미 한계 — 같은 설정을 다시 안 보냄
+      shutSet(my, P, function () { again(wait); });
+    }
+    my.dark = 0; again(900);
+  }
+  function shutStop() { if (shut && shut.timer) clearTimeout(shut.timer); shut = null; }   // Q.cam.shutter(기록)는 남김
+  function shutText() { var o = Q.cam && Q.cam.shutter; return !o ? '자동' : o.state === 'manual' ? '1/' + Math.round(1e4 / o.exposure) + '초 · ISO ' + o.iso : '자동(' + o.state.replace('auto:', '') + ')'; }
+  function stopCam() { shutStop(); try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
 
   /* ── 카메라 열기 (2026-10-04 고침: "360 촬영을 켜면 카메라가 안 들어옴") ─────────────────
    * 예전에는 앱 카메라를 끄자마자 딱 한 번 getUserMedia를 부르고, 실패하거나 영상이 안 나와도 그대로였습니다.
@@ -1959,6 +2040,7 @@ var SHOT360 = (function () {
         else Q.cam.zoom = st.zoom || 1; });
         else s.getVideoTracks().forEach(function (tr) { var st2 = tr.getSettings ? tr.getSettings() : {}; Q.cam.zoom = st2.zoom || 1; }); } catch (e) {}
       try { s.getVideoTracks().forEach(function (t) { t.onended = function () { if (ov && stream === s) camFail('카메라가 끊겼습니다 — [카메라 다시 열기]를 눌러 주세요'); }; }); } catch (e) {}
+      try { shutOpen(s); } catch (e) { shut = null; }                        // (12-25 shutter)
       try { vid.srcObject = s; } catch (e) { try { vid.src = URL.createObjectURL(s); } catch (x) {} }
       vid.onloadedmetadata = function () { playVid(); camReady(); };
       vid.onplaying = camReady;
