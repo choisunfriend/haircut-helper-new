@@ -1,319 +1,252 @@
 /* ==========================================================================
- * 63-shape-spec.js — [형태 스펙] 사진에서 읽은 가닥(lift0)을 다발 수치로 등록하고, 걷지 않고 베껴서 입힘 (2026-12-24)
+ * 63-shape-spec.js — [전체 가닥] 등록할 때 보이는 가닥을 하나도 빼지 않고 저장하고, 입힐 때 그대로 옮겨 그림 (2026-12-25)
  *
- * 왜: 11-29부터 원본 머리 = lift0(state._hair3Dneutral.strands 그대로)인데, 등록 쪽은 옛 재료만 받고 있었음
- *   · 결 표(FLOW_SPEC)    ← 다시 기른 가닥(REGROW.model) : 기르기를 꺼서 없음
- *   · 스타일 길(STYLE_PATHS) ← ORIG_MQ 원본 화면(마네킹)   : 10-22에 꺼서 기록 안 됨
- *   → 스펙에 섹션 길이·컬 같은 숫자만 남아, 받는 손님은 마네킹 머리를 새로 만들었음(원본과 다름).
+ * 왜: 12-24판은 10가닥쯤을 다발로 묶어 대표 하나를 저장하고, 마네킹 뿌리마다 복사해 무작위로 흩었음 → 산발(이웃 각도 7° → 21°).
+ *   사용자: "인위적으로 다발의 대표가닥을 적용하고 복사한 다음에 흩어서 생기는 문제. 내가 추구하던 방향과 전혀 달라. 전체가닥을 다 저장"
+ *   → 대표 · 복사 · 흩어짐 · 마네킹 뿌리 고르기를 모두 없앰.
  *
- * 무엇을 (spec.shape):
- *   · 가닥을 "뿌리가 가깝고 가는 모양도 비슷한 것끼리" 다발로 묶음(다발마다 10가닥쯤 · 최대 maxBundles)
- *   · 다발마다 — 대표 1(평균이 아니라 실제 가닥 하나) · 벌어지는 다발만 대표 2 · 흩어짐(1/3·2/3·끝, cm) · 길이 범위 · 가닥 수
- *   · 점은 휘는 곳만 촘촘히(tolCm) · 두상으로 나눈 좌표 · base64 maxChars 이하(서버 cleanSpec: 문자열 40만 자 · 전체 512KB)
- * 입힐 때:
- *   · 마네킹 뿌리마다 가까운 다발 하나를 가닥 수 비율로 골라 대표 길을 베낌(결을 따라 걷지 않음 → 오차가 안 쌓임)
- *   · 점 사이는 곡선(centripetal Catmull-Rom)으로 — 펌 고리가 각지지 않게
- *   · 대표 둘을 섞어 평균 내지 않고 하나를 고름(섞으면 컬이 펴짐) + 적어 둔 흩어짐·길이 차이만큼 가닥마다 다르게(늘 같은 모양)
- *   · 두피 속에 든 점만 밖으로 · 슬라이더는 "등록 때 값에서 움직인 만큼만"
- * 옛 앱은 spec.shape를 모르므로 예전처럼 숫자로 입힘. 옛 스타일(shape 없음)은 이 파일이 아무것도 안 함.
- * 끄기: SHAPE_SPEC.on=false (등록·입히기) · SHAPE_SPEC.apply=false (입히기만) · 상태 SHAPE_SPEC.lines().join('\n') · 재기 SHAPE_SPEC.selfTest()
- * 자리: 17b·24·62 다음(맨 끝). STYLE_PATHS._adjust/_afterBuildSpec/_sigTail · FLOW_SPEC._beginApply/_endApply · _fringeTrimOut 를 감쌈.
+ * 저장: 가닥마다 휘는 곳의 점만(tolCm 안) → qCm 단위 정수 → 앞 점과의 차이 → gzip.
+ *   잰 값(12-25): 생머리 24,580가닥 약 550KB · 짧은 펌 26,379가닥 약 800KB · 원본과의 차이 99%의 점이 0.06cm 안.
+ *   · 가닥 데이터는 기기의 IndexedDB(gyeol-strand-store) · 스타일(localStorage)에는 spec.shape = { v:2, id, n, … } 표만
+ *   · 스타일을 지우면 가닥 데이터도 지움 · 스타일 JSON 내보내기에는 가닥까지 같이 담고, 불러오면 다시 보관함으로
+ * 입힐 때: 등록 때 두상 → 손님 두상의 폭·높이·깊이 비율로만 옮김. "마네킹 모델" 자리에 이 가닥을 통째로 끼워
+ *   색·숱·빗질·지우기·3D 화면은 원래 코드가 그대로 처리. 슬라이더는 "등록 때 값에서 움직인 만큼만".
+ * 가닥 데이터가 이 기기에 없으면(살롱 업로드 등) 예전처럼 숫자(cm)로 입힘. 12-24판(shape.v 1 · 대표 다발)도 숫자로 입힘 → 다시 등록할 것.
+ * 끄기: SHAPE_SPEC.on=false · SHAPE_SPEC.apply=false(입히기만) · 상태 SHAPE_SPEC.lines().join('\n') · 재기 SHAPE_SPEC.selfTest()
+ * 자리: 맨 끝(17b·24·36·37·47·62 다음).
  * ========================================================================== */
 var SHAPE_SPEC = (function () {
   'use strict';
-  var W = window, TAG = '[형태 스펙]';
+  var W = window, TAG = '[전체 가닥]';
   var S = Object.assign({
     on: true, apply: true,
-    perBundle: 10, maxBundles: 3000,
-    cellCm: 1.2,          // 묶기 전 뿌리 칸
-    rep2GainMin: 0.25, rep2RmsCm: 0.7, rep2Share: 0.2,
-    tolCm: 0.06, tolMaxCm: 0.12, maxSegCm: 3, maxPts: 120,   // 저장한 점을 곡선으로 이었을 때 원본과의 차이(cm) — 꺾인 직선이 아니라 곡선 기준이라 펌도 한 바퀴 4~6점이면 됨
-    maxChars: 380000,
-    pickCm: 0.45,         // 가장 가까운 다발보다 이만큼 먼 다발까지 후보(층이 섞이게)
-    reachCm: 4,           // 이보다 멀면 그 뿌리는 예전 경로
-    scatter: 1,           // 흩어짐 배수(0 = 없음)
-    bendDeg: 24, spacingCm: 1.5, maxOut: 110,
-    offKeepCm: 0.4, offFadeCm: 2.5
+    tolCm: 0.05, qCm: 0.05,   // 점 줄이기 허용 오차 · 좌표 단위 (0.1로 하면 나란한 생머리가 한 줄로 겹쳐 틈이 보임)
+    spanCm: 1,                // 풀 때 긴 마디를 이 길이로 나눔(사진 색 · 가림 판정이 점마다라서)
+    keepDecoded: 2            // 풀어 둔 스타일 수
   }, W.SHAPE_SPEC || {});
-  var ST = S.stats = { built: null, used: 0, fell: 0, pushed: 0, err: null };
+  var ST = S.stats = { built: null, drawn: 0, loadMs: 0, err: null };
+  var VIEWS = ['front', 'left', 'right', 'back'];
+  var RAW = {}, DEC = {}, LRU = [], SAVED = {}, LOST = {}, LOADING = {};
 
-  function cpu() { try { return modelCmPerUnit() || 16.4; } catch (e) { return 16.4; } }
-  function photo() { try { return state._hair3Dneutral || null; } catch (e) { return null; } }
-  function mqOn() { try { return !!MANNEQUIN.on; } catch (e) { return false; } }
+  function L(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang === 'en' ? en : ko; } catch (e) { return ko; } }
+  function toast(t) { try { if (typeof showToast === 'function') showToast(t); } catch (e) {} }
+  function bump() { try { ADJ_CACHE.bump(); } catch (e) {} }
   function env(m) {
     var E = null; try { E = getScalpEllipsoid(); } catch (e) {}
     if (!E || !(E.a > 0 && E.b > 0 && E.c > 0)) return null;
-    var CY = m && isFinite(m.CY) ? m.CY : (typeof SCALP_CENTER_Y !== 'undefined' ? +SCALP_CENTER_Y : 0.15);
-    return { a: E.a, b: E.b, c: E.c, CY: CY, cm: cpu() };
-  }
-  function envKey(e) { return [e.a, e.b, e.c, e.CY, e.cm].map(function (v) { return v.toFixed(5); }).join(','); }
-  function h01(x, y, z, k) { var v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 53.3) * 43758.5453; return v - Math.floor(v); }
-  function dist(p, q) { return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z); }
-  function arcs(p) { var A = [0], i; for (i = 1; i < p.length; i++) A.push(A[i - 1] + dist(p[i], p[i - 1])); return A; }
-  function at(p, A, s) {
-    var n = p.length, lo = 0, hi = n - 1; if (s <= 0) return p[0]; if (s >= A[n - 1]) return p[n - 1];
-    while (hi - lo > 1) { var md = (lo + hi) >> 1; if (A[md] <= s) lo = md; else hi = md; }
-    var u = (s - A[lo]) / Math.max(1e-12, A[hi] - A[lo]);
-    return { x: p[lo].x + (p[hi].x - p[lo].x) * u, y: p[lo].y + (p[hi].y - p[lo].y) * u, z: p[lo].z + (p[hi].z - p[lo].z) * u };
-  }
-  function quant(a, f) { var b = a.slice().sort(function (x, y) { return x - y; }); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * f))] : 0; }
-
-  /* ── 다발 묶기 (좌표는 모두 cm · 두피 중심이 원점) ─────────────────────── */
-  function prep(strands, E) {
-    var out = [], i, j, k;
-    for (i = 0; i < strands.length; i++) {
-      var P = strands[i] && strands[i].pts; if (!P || P.length < 3) continue;
-      var p = [], bad = false;
-      for (j = 0; j < P.length; j++) {
-        var q = { x: P[j].x * E.cm, y: (P[j].y - E.CY) * E.cm, z: P[j].z * E.cm };
-        if (!isFinite(q.x + q.y + q.z)) { bad = true; break; }
-        if (!p.length || dist(q, p[p.length - 1]) > 1e-4) p.push(q);
-      }
-      if (bad || p.length < 3) continue;
-      var A = arcs(p), L = A[A.length - 1]; if (!(L > 0.3)) continue;
-      var f = [p[0].x, p[0].y, p[0].z];
-      for (k = 1; k <= 4; k++) { var r = at(p, A, L * k / 4); f.push((r.x - p[0].x) * 0.5, (r.y - p[0].y) * 0.5, (r.z - p[0].z) * 0.5); }
-      out.push({ p: p, A: A, L: L, f: f });
-    }
-    return out;
-  }
-  function fd(a, b) { var s = 0, i; for (i = 0; i < 15; i++) { var d = a[i] - b[i]; s += d * d; } return s; }
-  function cluster(list, k) {
-    if (k <= 1 || list.length <= k) return k <= 1 ? [list] : list.map(function (x) { return [x]; });
-    var C = [list[0].f.slice()], D = list.map(function (x) { return fd(x.f, C[0]); }), i, j, it, g;
-    while (C.length < k) {
-      var bi = 0; for (i = 1; i < list.length; i++) if (D[i] > D[bi]) bi = i;
-      if (!(D[bi] > 1e-9)) break;
-      C.push(list[bi].f.slice()); for (i = 0; i < list.length; i++) D[i] = Math.min(D[i], fd(list[i].f, C[C.length - 1]));
-    }
-    for (it = 0; it < 4; it++) {
-      g = C.map(function () { return []; });
-      for (i = 0; i < list.length; i++) { var b = 0, bd = Infinity; for (j = 0; j < C.length; j++) { var d = fd(list[i].f, C[j]); if (d < bd) { bd = d; b = j; } } g[b].push(list[i]); }
-      if (it < 3) g.forEach(function (m, ci) { if (m.length) for (var q = 0; q < 15; q++) { var s = 0; for (var w = 0; w < m.length; w++) s += m[w].f[q]; C[ci][q] = s / m.length; } });
-    }
-    return g.filter(function (m) { return m.length; });
-  }
-  function describe(m) {
-    var n = m.length, i, j, best = 0, bs = Infinity;
-    for (i = 0; i < n; i++) { var s = 0; for (j = 0; j < n; j++) s += Math.sqrt(fd(m[i].f, m[j].f)); if (s < bs) { bs = s; best = i; } }
-    var r1 = m[best], r2 = null, sh = 1, d1 = m.map(function (x) { return Math.sqrt(fd(x.f, r1.f)); });
-    var rms = Math.sqrt(d1.reduce(function (a, v) { return a + v * v; }, 0) / n);
-    if (n >= 5 && rms > S.rep2RmsCm) {
-      var bg = bs, bj = -1, bc = 0;
-      for (i = 0; i < n; i++) { if (i === best) continue; var g = 0, c = 0; for (j = 0; j < n; j++) { var d = Math.sqrt(fd(m[j].f, m[i].f)); if (d < d1[j]) { g += d; c++; } else g += d1[j]; } if (g < bg) { bg = g; bj = i; bc = c; } }
-      if (bj >= 0 && bg < bs * (1 - S.rep2GainMin) && bc / n >= S.rep2Share && bc / n <= 1 - S.rep2Share) { r2 = m[bj]; sh = 1 - bc / n; }
-    }
-    var sp = [0, 0, 0], lens = [];
-    m.forEach(function (x, q) {
-      var r = r2 && fd(x.f, r2.f) < d1[q] * d1[q] ? r2 : r1, L = Math.min(x.L, r.L); lens.push(x.L / r.L);
-      for (var t = 1; t <= 3; t++) { var a = at(x.p, x.A, L * t / 3), b = at(r.p, r.A, L * t / 3), dx = a.x - x.p[0].x - b.x + r.p[0].x, dy = a.y - x.p[0].y - b.y + r.p[0].y, dz = a.z - x.p[0].z - b.z + r.p[0].z; sp[t - 1] += dx * dx + dy * dy + dz * dz; }
-    });
-    return { n: n, r: r2 ? [r1, r2] : [r1], sh: sh, sp: sp.map(function (v) { return Math.sqrt(v / n); }), q: [quant(lens, 0.1), quant(lens, 0.9)], rms: rms };
-  }
-  function bundles(list, maxB) {
-    var cells = new Map(), out = [], N = list.length, per = Math.max(S.perBundle, N / maxB);
-    list.forEach(function (x) { var k = [x.p[0].x, x.p[0].y, x.p[0].z].map(function (v) { return Math.floor(v / S.cellCm); }).join(','), a = cells.get(k); if (!a) cells.set(k, a = []); a.push(x); });
-    var carry = 0;
-    cells.forEach(function (m) { var w = m.length / per + carry, k = Math.max(1, Math.round(w)); carry = Math.max(-1, Math.min(1, w - k)); cluster(m, k).forEach(function (g) { out.push(describe(g)); }); });
-    if (out.length > maxB) { out.sort(function (a, b) { return b.n - a.n; }); out.length = maxB; }
-    return out;
+    var cm = 0; try { cm = modelCmPerUnit(); } catch (e) {}
+    return { a: E.a, b: E.b, c: E.c, CY: m && isFinite(m.CY) ? +m.CY : (typeof SCALP_CENTER_Y !== 'undefined' ? +SCALP_CENTER_Y : 0.15), cm: cm > 0 ? cm : 16.4 };
   }
 
-  /* 휘는 곳만 점 남기기(RDP) · 한 마디 maxSegCm 이하 */
-  function thin(p, tol) {
-    var keep = rdp(p, tol * 3), it, i, j, n = p.length;
-    for (it = 0; it < 8; it++) {                                            // 곡선으로 이어 보고 원본에서 tol 넘게 벗어난 마디에만 점을 더함
-      var ix = [], add = 0; for (i = 0; i < n; i++) if (keep[i]) ix.push(i);
-      for (j = 0; j < ix.length - 1; j++) {
-        var a = ix[j], b = ix[j + 1]; if (b - a < 2) continue;
-        var p1 = p[a], p2 = p[b], p0 = j ? p[ix[j - 1]] : null, p3 = j < ix.length - 2 ? p[ix[j + 2]] : null, C = [p1], q, mx = 0, mi = -1; for (q = 1; q < 8; q++) C.push(cr(p0, p1, p2, p3, q / 8)); C.push(p2);
-        for (i = a + 1; i < b; i++) { var d = seg(p[i], C); if (d > mx) { mx = d; mi = i; } }
-        if (mx > tol) { keep[mi] = 1; add++; }
-      }
-      if (!add) break;
-    }
-    var o = [p[0]], last = p[0];
-    for (i = 1; i < n; i++) if (keep[i]) {
-      var L = dist(p[i], last), k = Math.ceil(L / S.maxSegCm);
-      for (j = 1; j < k; j++) o.push({ x: last.x + (p[i].x - last.x) * j / k, y: last.y + (p[i].y - last.y) * j / k, z: last.z + (p[i].z - last.z) * j / k });
-      o.push(p[i]); last = p[i];
-    }
-    if (o.length > S.maxPts) { var AA = arcs(o), LL = AA[AA.length - 1], r = []; for (i = 0; i < S.maxPts; i++) r.push(at(o, AA, LL * i / (S.maxPts - 1))); return r; }
-    return o;
-  }
-  function seg(v, C) { var m = Infinity, i; for (i = 1; i < C.length; i++) { var a = C[i - 1], b = C[i], x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = x * x + y * y + z * z, u = l > 0 ? Math.max(0, Math.min(1, ((v.x - a.x) * x + (v.y - a.y) * y + (v.z - a.z) * z) / l)) : 0, d = Math.hypot(v.x - a.x - u * x, v.y - a.y - u * y, v.z - a.z - u * z); if (d < m) m = d; } return m; }
-  function mix(a, b, ta, tb, t) { var w = tb - ta > 1e-9 ? (t - ta) / (tb - ta) : 0; return { x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w, z: a.z + (b.z - a.z) * w }; }
-  function cr(p0, p1, p2, p3, u) {                                          // centripetal Catmull-Rom — p1~p2 사이 u(0~1)
-    if (!p0) p0 = { x: 2 * p1.x - p2.x, y: 2 * p1.y - p2.y, z: 2 * p1.z - p2.z }; if (!p3) p3 = { x: 2 * p2.x - p1.x, y: 2 * p2.y - p1.y, z: 2 * p2.z - p1.z };
-    var t1 = Math.sqrt(dist(p0, p1)), t2 = t1 + Math.sqrt(dist(p1, p2)), t3 = t2 + Math.sqrt(dist(p2, p3)), t = t1 + (t2 - t1) * u, A1 = mix(p0, p1, 0, t1, t), A2 = mix(p1, p2, t1, t2, t), A3 = mix(p2, p3, t2, t3, t);
-    return mix(mix(A1, A2, 0, t2, t), mix(A2, A3, t1, t3, t), t1, t2, t);
-  }
-  function rdp(p, tol) {
-    var keep = new Uint8Array(p.length), st = [[0, p.length - 1]], i; keep[0] = keep[p.length - 1] = 1;
+  /* ── 점 줄이기(RDP) — P: [x,y,z,…] cm · 남길 점 번호 ─────────────────────── */
+  function thin(P, n, tol) {
+    var keep = new Uint8Array(n), st = [0, n - 1], t2 = tol * tol, out = [], i; keep[0] = keep[n - 1] = 1;
     while (st.length) {
-      var s = st.pop(), a = p[s[0]], b = p[s[1]], vx = b.x - a.x, vy = b.y - a.y, vz = b.z - a.z, vv = vx * vx + vy * vy + vz * vz, mx = 0, mi = -1;
-      for (i = s[0] + 1; i < s[1]; i++) { var wx = p[i].x - a.x, wy = p[i].y - a.y, wz = p[i].z - a.z, u = vv > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy + wz * vz) / vv)) : 0, d = Math.hypot(wx - u * vx, wy - u * vy, wz - u * vz); if (d > mx) { mx = d; mi = i; } }
-      if (mi > 0 && mx > tol) { keep[mi] = 1; st.push([s[0], mi], [mi, s[1]]); }
-    }
-    return keep;
-  }
-
-  /* ── 싣기 · 풀기 — 두상으로 나눈 좌표 ─────────────────────────────────── */
-  var QR = 1e-4;
-  function encode(B, E, tol) {
-    var by = [], nr = 0, np = 0, ax = E.a * E.cm, ay = E.b * E.cm, az = E.c * E.cm;
-    function u8(v) { by.push(Math.max(0, Math.min(255, Math.round(v)))); }
-    function i16(v) { v = Math.max(-32768, Math.min(32767, Math.round(v))); by.push(v & 255, (v >> 8) & 255); }
-    function i8(v) { by.push(v & 255); }
-    B.forEach(function (b) {
-      u8(b.r.length); u8(b.n); u8(b.sh * 200); b.sp.forEach(function (v) { u8(v * 40); }); u8(b.q[0] * 100); u8(b.q[1] * 100);
-      b.r.forEach(function (x) {
-        var t = (x._t && x._tol === tol) ? x._t : (x._tol = tol, x._t = thin(x.p, tol)), q = t.map(function (v) { return [v.x / ax, v.y / ay, v.z / az]; }), mx = 0, i, c;
-        for (i = 1; i < q.length; i++) for (c = 0; c < 3; c++) mx = Math.max(mx, Math.abs(q[i][c] - q[i - 1][c]));
-        var sc = Math.max(1, Math.ceil(mx / 126 / 1e-6)); if (sc > 65535) sc = 65535;
-        for (c = 0; c < 3; c++) i16(q[0][c] / QR); by.push(sc & 255, (sc >> 8) & 255); u8(q.length);
-        var l = [0, 1, 2].map(function (k) { return Math.round(q[0][k] / QR) * QR; }), s1 = sc * 1e-6;
-        for (i = 1; i < q.length; i++) for (c = 0; c < 3; c++) { var d = Math.max(-127, Math.min(127, Math.round((q[i][c] - l[c]) / s1))); i8(d); l[c] += d * s1; }
-        nr++; np += q.length;
-      });
-    });
-    var s = '', i2; for (i2 = 0; i2 < by.length; i2 += 8192) s += String.fromCharCode.apply(null, by.slice(i2, i2 + 8192));
-    return { d: btoa(s), nr: nr, np: np };
-  }
-  function decode(sh) {
-    if (sh._dec) return sh._dec;
-    var b = atob(sh.d), o = 0, N = b.length, B = [];
-    function u8() { return b.charCodeAt(o++); }
-    function i16() { var v = u8() | (u8() << 8); return v > 32767 ? v - 65536 : v; }
-    function i8() { var v = u8(); return v > 127 ? v - 256 : v; }
-    while (o + 8 < N) {
-      var nr = u8(), e = { n: u8(), sh: u8() / 200, sp: [u8() / 40, u8() / 40, u8() / 40], q: [u8() / 100, u8() / 100], r: [] }, k, i;
-      if (nr < 1 || nr > 2) break;
-      for (k = 0; k < nr; k++) {
-        var p = [{ x: i16() * QR, y: i16() * QR, z: i16() * QR }], sc = (u8() | (u8() << 8)) * 1e-6, M = u8();
-        if (o + (M - 1) * 3 > N) { o = N; break; }
-        for (i = 1; i < M; i++) { var l = p[i - 1]; p.push({ x: l.x + i8() * sc, y: l.y + i8() * sc, z: l.z + i8() * sc }); }
-        e.r.push(p);
+      var b = st.pop(), a = st.pop(); if (b - a < 2) continue;
+      var ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], vx = P[b * 3] - ax, vy = P[b * 3 + 1] - ay, vz = P[b * 3 + 2] - az, vv = vx * vx + vy * vy + vz * vz, mx = t2, mi = -1;
+      for (i = a + 1; i < b; i++) {
+        var wx = P[i * 3] - ax, wy = P[i * 3 + 1] - ay, wz = P[i * 3 + 2] - az, u = vv > 0 ? (wx * vx + wy * vy + wz * vz) / vv : 0; u = u < 0 ? 0 : u > 1 ? 1 : u;
+        var dx = wx - u * vx, dy = wy - u * vy, dz = wz - u * vz, d = dx * dx + dy * dy + dz * dz; if (d > mx) { mx = d; mi = i; }
       }
-      if (e.r.length) B.push(e);
+      if (mi > 0) { keep[mi] = 1; st.push(a, mi, mi, b); }
     }
-    Object.defineProperty(sh, '_dec', { enumerable: false, configurable: true, writable: true, value: { B: B, envs: {} } });
-    return sh._dec;
-  }
-
-  /* 점 사이를 곡선으로 — 휘는 마디만 잘게 */
-  function curve(p) {
-    var n = p.length, i, j, out = [p[0]]; if (n < 3) return p.slice();
-    function dot(a, b, c, d) { var ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = d.x - c.x, vy = d.y - c.y, vz = d.z - c.z, m = Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz); return m > 1e-12 ? Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / m))) * 57.2958 : 0; }
-    var bend = new Float32Array(n), K = [], tot = 1; for (i = 1; i < n - 1; i++) bend[i] = dot(p[i - 1], p[i], p[i], p[i + 1]);
-    for (i = 0; i < n - 1; i++) { K[i] = Math.max(1, Math.ceil((bend[i] + bend[i + 1]) / 2 / S.bendDeg), Math.ceil(dist(p[i], p[i + 1]) / S.spacingCm)); tot += K[i]; }
-    var f = tot > S.maxOut ? S.maxOut / tot : 1;
-    for (i = 0; i < n - 1; i++) {
-      var k = Math.max(1, Math.round(K[i] * f));
-      for (j = 1; j < k; j++) out.push(cr(i ? p[i - 1] : null, p[i], p[i + 1], i < n - 2 ? p[i + 2] : null, j / k));
-      out.push(p[i + 1]);
-    }
+    for (i = 0; i < n; i++) if (keep[i]) out.push(i);
     return out;
   }
-  /* 이 손님 두상(E)에서의 다발 — cm 좌표 + 뿌리 찾기 칸 */
-  function bake(sh, E) {
-    var D = decode(sh), k = envKey(E); if (D.envs[k]) return D.envs[k];
-    var ax = E.a * E.cm, ay = E.b * E.cm, az = E.c * E.cm, cells = new Map(), L = [];
-    D.B.forEach(function (b) {
-      b.r.forEach(function (r, i) {
-        var p = curve(r.map(function (v) { return { x: v.x * ax, y: v.y * ay, z: v.z * az }; }));
-        var e = { p: p, A: arcs(p), w: b.n * (i ? 1 - b.sh : (b.r.length > 1 ? b.sh : 1)), sp: b.sp, q: b.q }, key = [p[0].x, p[0].y, p[0].z].map(Math.floor).join(','), a = cells.get(key);
-        L.push(e); if (!a) cells.set(key, a = []); a.push(e);
-      });
+
+  /* ── 싣기 — 'GYF1' + 머리말 길이(uint32) + 머리말(JSON) + 묶음(개수 · 섹션 · 사진 · 뿌리 xyz · 차이 xyz) ── */
+  function Bytes(cap) { this.a = new Uint8Array(cap || 65536); this.n = 0; }
+  Bytes.prototype.u8 = function (v) { if (this.n >= this.a.length) { var b = new Uint8Array(this.a.length * 2); b.set(this.a); this.a = b; } this.a[this.n++] = v; };
+  Bytes.prototype.vu = function (v) { while (v > 127) { this.u8((v & 127) | 128); v = Math.floor(v / 128); } this.u8(v); };
+  Bytes.prototype.vi = function (v) { this.vu(v >= 0 ? v * 2 : -v * 2 - 1); };
+  Bytes.prototype.done = function () { return this.a.subarray(0, this.n); };
+  function spread(v) { var r = 0, b; for (b = 0; b < 8; b++) r += ((v >> b) & 1) * Math.pow(8, b); return r; }
+  function encode(strands, E) {
+    var q = S.qCm, items = [], secs = [], i, j, k, src = 0;
+    for (i = 0; i < strands.length; i++) {
+      var s = strands[i], p = s && s.pts; if (!p || p.length < 2) continue; src += p.length;
+      var P = new Float64Array(p.length * 3), n = 0;
+      for (j = 0; j < p.length; j++) { var x = p[j].x * E.cm, y = (p[j].y - E.CY) * E.cm, z = p[j].z * E.cm; if (!isFinite(x + y + z)) continue; P[n * 3] = x; P[n * 3 + 1] = y; P[n * 3 + 2] = z; n++; }
+      if (n < 2) continue;
+      var kp = thin(P, n, S.tolCm), Q = new Int32Array(kp.length * 3);
+      for (j = 0; j < kp.length; j++) for (k = 0; k < 3; k++) Q[j * 3 + k] = Math.round(P[kp[j] * 3 + k] / q);
+      var sec = s.sec || 'crown', si = secs.indexOf(sec); if (si < 0) si = secs.push(sec) - 1;
+      var vi = VIEWS.indexOf(s.srcAngle), c = [0, 1, 2].map(function (w) { return Math.max(0, Math.min(255, Math.floor(Q[w] * q / 0.4) + 128)); });
+      items.push({ Q: Q, sec: si, view: vi < 0 ? 255 : vi, key: spread(c[0]) + 2 * spread(c[1]) + 4 * spread(c[2]) });
+    }
+    items.sort(function (a, b) { return a.key - b.key; });                  // 가까운 뿌리끼리 — 압축이 잘 되게
+    var cnt = new Bytes(), sb = new Bytes(), vb = new Bytes(), R = [new Bytes(), new Bytes(), new Bytes()], D = [new Bytes(262144), new Bytes(262144), new Bytes(262144)], last = [0, 0, 0], np = 0;
+    items.forEach(function (it) {
+      var Q = it.Q, m = Q.length / 3, a, b; cnt.vu(m); sb.u8(it.sec); vb.u8(it.view); np += m;
+      for (b = 0; b < 3; b++) { R[b].vi(Q[b] - last[b]); last[b] = Q[b]; for (a = 1; a < m; a++) D[b].vi(Q[a * 3 + b] - Q[a * 3 - 3 + b]); }
     });
-    D.envs = {}; return D.envs[k] = { L: L, cells: cells };
+    var parts = [cnt, sb, vb].concat(R, D).map(function (b) { return b.done(); });
+    var H = new TextEncoder().encode(JSON.stringify({ q: q, ax: [E.a * E.cm, E.b * E.cm, E.c * E.cm], n: items.length, pts: np, secs: secs, len: parts.map(function (b) { return b.length; }) }));
+    var tot = 8 + H.length; parts.forEach(function (b) { tot += b.length; });
+    var out = new Uint8Array(tot), o = 8 + H.length; out.set([71, 89, 70, 49]); new DataView(out.buffer).setUint32(4, H.length, true); out.set(H, 8);
+    parts.forEach(function (b) { out.set(b, o); o += b.length; });
+    return { raw: out, n: items.length, pts: np, src: src };
   }
-  function pick(K, r, u) {
-    var R, x, y, z, cx = Math.floor(r.x), cy = Math.floor(r.y), cz = Math.floor(r.z), c = [], dm = Infinity;
-    for (R = 0; R <= Math.ceil(S.reachCm); R++) {
-      for (x = -R; x <= R; x++) for (y = -R; y <= R; y++) for (z = -R; z <= R; z++) {
-        if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) !== R) continue;
-        var a = K.cells.get((cx + x) + ',' + (cy + y) + ',' + (cz + z)); if (!a) continue;
-        for (var i = 0; i < a.length; i++) { var d = dist(a[i].p[0], r); c.push([d, a[i]]); if (d < dm) dm = d; }
-      }
-      if (dm + S.pickCm <= R) break;
+  /* 풀기 — 두상 반지름으로 나눈 좌표(Float32) */
+  function decode(raw) {
+    if (!raw || raw.length < 12 || raw[0] !== 71 || raw[1] !== 89 || raw[2] !== 70 || raw[3] !== 49) throw new Error('가닥 데이터 형식이 아님');
+    var hl = new DataView(raw.buffer, raw.byteOffset, raw.byteLength).getUint32(4, true), H = JSON.parse(new TextDecoder().decode(raw.subarray(8, 8 + hl)));
+    var o = 8 + hl, at = H.len.map(function (l) { var s = o; o += l; return s; }); if (o > raw.length) throw new Error('가닥 데이터가 잘림');
+    function rd(k) { var i = at[k]; return function () { var v = 0, m = 1, b; do { b = raw[i++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v; }; }
+    function rs(k) { var u = rd(k); return function () { var v = u(); return v % 2 ? -(v + 1) / 2 : v / 2; }; }
+    var cnt = rd(0), R = [rs(3), rs(4), rs(5)], D = [rs(6), rs(7), rs(8)], N = H.n, C = new Uint32Array(N), P = new Float32Array(H.pts * 3), last = [0, 0, 0], f = H.ax.map(function (v) { return H.q / v; }), w = 0, i, j, k;
+    for (i = 0; i < N; i++) {
+      var m = C[i] = cnt(); if ((w + m) * 3 > P.length) throw new Error('가닥 데이터의 점 수가 안 맞음');
+      for (k = 0; k < 3; k++) { var v = last[k] += R[k](); P[w * 3 + k] = v * f[k]; for (j = 1; j < m; j++) { v += D[k](); P[(w + j) * 3 + k] = v * f[k]; } }
+      w += m;
     }
-    if (!(dm <= S.reachCm)) return null;
-    var tot = 0; c = c.filter(function (v) { return v[0] <= dm + S.pickCm; }); c.forEach(function (v) { v[2] = v[1].w * Math.exp(-Math.pow((v[0] - dm) / S.pickCm, 2) * 2); tot += v[2]; });
-    u *= tot; for (var j = 0; j < c.length; j++) { u -= c[j][2]; if (u <= 0) return c[j][1]; } return c[c.length - 1][1];
+    return { n: N, cnt: C, P: P, ax: H.ax, secs: H.secs, sec: raw.subarray(at[1], at[1] + N), view: raw.subarray(at[2], at[2] + N) };
   }
-  var seq = 0;
-  function make(sh, E, root, id) {
-    var K = bake(sh, E), r = { x: root.x * E.cm, y: (root.y - E.CY) * E.cm, z: root.z * E.cm }, k = id || 0;
-    var g = pick(K, r, h01(root.x, root.y, root.z, 1 + k)); if (!g) return null;
-    var p = g.p, A = g.A, L = A[A.length - 1], f = g.q[0] + (g.q[1] - g.q[0]) * h01(root.x, root.y, root.z, 2 + k), cut = f < 1 ? L * Math.max(0.2, f) : L, sc = f > 1 ? Math.min(1.2, f) : 1;
-    function nrm(a) { return Math.max(-1.8, Math.min(1.8, Math.sqrt(-2 * Math.log(Math.max(1e-6, h01(root.x, root.y, root.z, a + k)))) * Math.cos(6.28318 * h01(root.x, root.y, root.z, a + 7 + k)))); }
-    var vx = nrm(3), vy = nrm(4), vz = nrm(5), am = S.scatter / Math.sqrt(3), ox = r.x - p[0].x, oy = r.y - p[0].y, oz = r.z - p[0].z, od = Math.hypot(ox, oy, oz), keep = od > S.offKeepCm ? S.offKeepCm / od : 1;
-    var ax = E.a * E.cm, ay = E.b * E.cm, az = E.c * E.cm, out = [{ x: root.x, y: root.y, z: root.z }], i;
-    for (i = 1; i < p.length; i++) {
-      var s = A[i], q = p[i], end = false; if (s >= cut) { q = at(p, A, cut); s = cut; end = true; }
-      var t = s / L * 3, a = t < 1 ? g.sp[0] * t : t < 2 ? g.sp[0] + (g.sp[1] - g.sp[0]) * (t - 1) : g.sp[1] + (g.sp[2] - g.sp[1]) * (t - 2); a *= am;
-      var w = keep < 1 ? Math.min(1, s / S.offFadeCm) : 0; w = 1 - w * w * (3 - 2 * w) * (1 - keep);
-      var x = p[0].x + (q.x - p[0].x) * sc + ox * w + vx * a, y = p[0].y + (q.y - p[0].y) * sc + oy * w + vy * a, z = p[0].z + (q.z - p[0].z) * sc + oz * w + vz * a;
-      var e = Math.sqrt(x * x / (ax * ax) + y * y / (ay * ay) + z * z / (az * az)); if (e < 1.01 && e > 1e-6) { x *= 1.01 / e; y *= 1.01 / e; z *= 1.01 / e; ST.pushed++; }
-      out.push({ x: x / E.cm, y: y / E.cm + E.CY, z: z / E.cm }); if (end) break;
-    }
-    return out;
+  function hashOf(b) { var h = 2166136261, g = 5381, i; for (i = 0; i < b.length; i++) { h = Math.imul(h ^ b[i], 16777619); g = (Math.imul(g, 33) + b[i]) | 0; } return 'f' + (h >>> 0).toString(36) + (g >>> 0).toString(36) + b.length.toString(36); }
+  S.encode = encode; S.decode = decode; S.env = env;
+
+  /* ── 압축 · 보관함(IndexedDB) ─────────────────────────────────────────── */
+  function pipe(b, T) { return new Response(new Blob([b]).stream().pipeThrough(new T('gzip'))).arrayBuffer().then(function (a) { return new Uint8Array(a); }); }
+  S.pack = function (raw) { return typeof CompressionStream === 'function' ? pipe(raw, CompressionStream) : Promise.resolve(raw); };
+  S.unpack = function (b) { b = b instanceof Uint8Array ? b : new Uint8Array(b); return b[0] === 31 && b[1] === 139 ? pipe(b, DecompressionStream) : Promise.resolve(b); };
+  function tx(mode, fn) {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open('gyeol-strand-store', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('strands'); };
+      r.onerror = function () { rej(r.error); };
+      r.onsuccess = function () {
+        var db = r.result, t, q; try { t = db.transaction('strands', mode); q = fn(t.objectStore('strands')); } catch (e) { db.close(); rej(e); return; }
+        t.oncomplete = function () { db.close(); res(q && q.result); }; t.onerror = t.onabort = function () { db.close(); rej(t.error || new Error('저장 취소됨')); };
+      };
+    });
   }
+  S.db = {
+    get: function (k) { return tx('readonly', function (s) { return s.get(k); }); },
+    put: function (k, v) { return tx('readwrite', function (s) { return s.put(v, k); }); },
+    del: function (k) { return tx('readwrite', function (s) { return s.delete(k); }); }
+  };
+  function touch(id) { var i = LRU.indexOf(id); if (i >= 0) LRU.splice(i, 1); LRU.push(id); while (LRU.length > S.keepDecoded) { var o = LRU.shift(); delete DEC[o]; if (SAVED[o]) delete RAW[o]; } }
+  function dec(id) { if (!DEC[id] && RAW[id]) DEC[id] = decode(RAW[id]); if (DEC[id] && LRU[LRU.length - 1] !== id) touch(id); return DEC[id] || null; }
+  S.load = function (id) {                                                  // → true(준비됨) / false(이 기기에 없음)
+    if (DEC[id] || RAW[id]) return Promise.resolve(true);
+    if (LOADING[id]) return LOADING[id];
+    var t0 = Date.now();
+    return LOADING[id] = Promise.resolve().then(function () { return S.db.get(id); }).then(function (b) { return b ? S.unpack(b) : null; }).then(function (raw) {
+      if (!raw) { LOST[id] = 1; return false; }
+      decode(raw); RAW[id] = raw; SAVED[id] = 1; delete LOST[id]; ST.loadMs = Date.now() - t0; return true;
+    }).catch(function (e) { LOST[id] = 1; ST.err = '불러오기: ' + (e && e.message || e); console.warn(TAG + ' 가닥 데이터를 못 읽음', e); return false; })
+      .then(function (ok) { delete LOADING[id]; return ok; });
+  };
+  function store(id) {
+    if (SAVED[id] || !RAW[id]) return Promise.resolve(!!SAVED[id]);
+    return S.pack(RAW[id]).then(function (z) { return Promise.resolve(S.db.put(id, z)).then(function () { SAVED[id] = 1; console.log(TAG + ' 기기에 저장 — ' + id + ' · ' + Math.round(z.length / 1024) + 'KB'); return true; }); })
+      .catch(function (e) { ST.err = '저장: ' + (e && e.message || e); console.warn(TAG + ' 가닥 데이터를 기기에 저장하지 못함', e); toast(L('가닥 데이터를 기기에 저장하지 못했어요 — 앱을 닫으면 이 스타일은 숫자로만 남아요', 'Could not save the hair strands on this device')); return false; });
+  }
+  S.store = store;
 
   /* ── 등록 ─────────────────────────────────────────────────────────────── */
   function sliders() {
     var o = { sty: {}, len: {}, curl: {} };
     try { o.sty = Object.assign({}, uniformStyling() || {}); } catch (e) {}
-    try { Object.keys(state.sections || {}).forEach(function (k) { var c = state.sections[k]; if (c) { if (typeof c.length === 'number') o.len[k] = c.length; o.curl[k] = c.curl || 0; } }); } catch (e) {}
+    try { Object.keys(state.sections || {}).forEach(function (k) { var c = state.sections[k]; if (c && k !== 'sel') { if (typeof c.length === 'number') o.len[k] = c.length; o.curl[k] = c.curl || 0; } }); } catch (e) {}
     return o;
   }
   S.build = function (strands, E) {
-    var t0 = Date.now(), list = prep(strands, E); if (list.length < 20) return null;
-    var K = Math.min(S.maxBundles, Math.max(50, Math.round(list.length / S.perBundle))), tol = S.tolCm, note = [];
-    /* 용량 어림 — 가닥 120개만 추려 대표 하나의 크기를 재고, 넘칠 머리(긴 펌)는 처음부터 다발 수를 맞춤(여러 번 다시 묶지 않게) */
-    var smp = list.filter(function (x, i) { return i % Math.max(1, Math.floor(list.length / 120)) === 0; }), one = function (t) { return smp.reduce(function (a, x) { return a + 17 + 3 * (thin(x.p, t).length - 1); }, 0) / smp.length * 4 / 3; }, solo = false;
-    if (one(tol) * K * 1.15 > S.maxChars) { tol = S.tolMaxCm; note.push('점 간격 완화'); var o1 = one(tol); if (o1 * K > S.maxChars * 0.97) { K = Math.max(50, Math.floor(S.maxChars * 0.97 / o1)); solo = true; note.push('대표 2 줄임', '다발 수 줄임'); } }
-    var B = bundles(list, K); if (solo) B.forEach(function (b) { b.r.length = 1; b.sh = 1; });
-    var r = encode(B, E, tol);
-    while (r.d.length > S.maxChars) {                                       // 넘치면: 점 성기게(tolMaxCm까지) → 대표 2 빼기 → 다발 수 줄이기
-      if (tol < S.tolMaxCm) { tol = Math.min(S.tolMaxCm, tol * 1.5); if (tol >= S.tolMaxCm && note.indexOf('점 간격 완화') < 0) note.push('점 간격 완화'); }
-      else if (B.some(function (b) { return b.r.length > 1; })) { var two = B.filter(function (b) { return b.r.length > 1; }).sort(function (a, b) { return a.rms - b.rms; }); two.slice(0, Math.ceil(two.length / 2)).forEach(function (b) { b.r.length = 1; b.sh = 1; }); if (note.indexOf('대표 2 줄임') < 0) note.push('대표 2 줄임'); }
-      else { K = Math.floor(K * Math.min(0.97, S.maxChars / r.d.length * 0.985)); if (K < 50) return null; B = bundles(list, K); B.forEach(function (b) { b.r.length = 1; b.sh = 1; }); if (note.indexOf('다발 수 줄임') < 0) note.push('다발 수 줄임'); }
-      r = encode(B, E, tol);
-    }
-    ST.built = { src: strands.length, used: list.length, bundles: B.length, reps: r.nr, pts: +(r.np / r.nr).toFixed(1), kb: Math.round(r.d.length / 1024), ms: Date.now() - t0, note: note.join(' · ') };
-    return Object.assign({ v: 1, n: B.length, d: r.d }, sliders());
+    var t0 = Date.now(), r = encode(strands, E); if (r.n < 20) return null;
+    var id = hashOf(r.raw); RAW[id] = r.raw; delete LOST[id];
+    ST.built = { id: id, n: r.n, of: strands.length, src: r.src, pts: r.pts, ms: Date.now() - t0 };
+    return Object.assign({ v: 2, id: id, n: r.n }, sliders());
   };
-  S.make = make; S.env = env;
-
-  var P0 = { build: STYLE_PATHS._afterBuildSpec, adjust: STYLE_PATHS._adjust, sig: STYLE_PATHS._sigTail, beg: FLOW_SPEC._beginApply, end: FLOW_SPEC._endApply, fringe: _fringeTrimOut };
+  var fresh = false;                                                        // 방금 만든 스펙이 전체 가닥 — 37 다듬기 명령은 이미 가닥에 들어 있으므로 안 붙임
+  var P0 = { build: STYLE_PATHS._afterBuildSpec, adjust: STYLE_PATHS._adjust, sig: STYLE_PATHS._sigTail, beg: FLOW_SPEC._beginApply, end: FLOW_SPEC._endApply, fringe: _fringeTrimOut, mask: STRAND_BUDGET.maskFor };
   STYLE_PATHS._afterBuildSpec = function (spec) {
-    P0.build.apply(this, arguments);
+    P0.build.apply(this, arguments); fresh = false;
     try {
       if (!S.on || !spec || spec.shape) return;
-      var cur = null; try { cur = state.specAppliedId ? getStyleSpec(state.specAppliedId) : null; } catch (e) {}
-      if (cur && cur.shape) { spec.shape = Object.assign({}, cur.shape, sliders0(cur.shape)); return; }   // 형태 스타일을 입힌 채 슬라이더만 움직여 다시 등록
-      if (mqOn() || state.specAppliedId) return;                            // 마네킹·다른 스타일 화면은 예전 그대로
-      var m = photo(), E = env(m); if (!m || !m.strands || !E) return;
-      var sh = S.build(m.strands, E); if (!sh) { console.warn(TAG + ' 가닥이 모자라 형태를 못 실음 — 숫자만'); return; }
-      spec.shape = sh; console.log(S.lines()[1]);
-    } catch (e) { ST.err = String(e && e.message || e); console.warn(TAG + ' 등록에 형태 싣기 실패 — 숫자만', e); }
+      var full = active(), mq = false; try { mq = !!MANNEQUIN.on; } catch (e) {}
+      if (!full && (mq || state.specAppliedId)) return;                     // 마네킹 · 숫자 스타일 화면은 예전 그대로
+      var m = state.hair3Dneutral, E = env(m), list = m && E ? computeAdjustedHair3DStrands() : null;     // 지금 보이는 가닥(지우기 · 선택 조정 · 슬라이더까지)
+      if (!list || !list.length) return;
+      var sh = S.build(list, E); if (!sh) { console.warn(TAG + ' 가닥이 모자라 못 실음 — 숫자만'); return; }
+      spec.shape = sh; fresh = true; console.log(S.lines()[1]);
+    } catch (e) { ST.err = '등록: ' + (e && e.message || e); console.warn(TAG + ' 등록에 가닥 싣기 실패 — 숫자만', e); }
   };
-  function sliders0(sh) { return { sty: sh.sty, len: sh.len, curl: sh.curl }; }
+  if (typeof GROOM_RECIPE !== 'undefined' && GROOM_RECIPE.capture) { var cap0 = GROOM_RECIPE.capture; GROOM_RECIPE.capture = function () { return fresh ? null : cap0.apply(this, arguments); }; }
+
+  function refs() { var o = {}; try { STYLES.forEach(function (s) { var h = s && s.isCustom && s.spec && s.spec.shape; if (h && h.v === 2 && h.id) o[h.id] = 1; }); } catch (e) {} return o; }
+  function b64(b) { var s = '', i; for (i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(t) { var s = atob(t), b = new Uint8Array(s.length), i; for (i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+  /* 불러온 JSON에 담겨 온 가닥 → 보관함으로(스타일 저장소에는 표만 남김) */
+  function absorb() {
+    try { STYLES.forEach(function (s) { var h = s && s.isCustom && s.spec && s.spec.shape; if (!h || h.v !== 2 || typeof h.d !== 'string') return;
+      var d = h.d, id = h.id; delete h.d; if (RAW[id] || DEC[id]) return;
+      delete LOST[id]; LOADING[id] = Promise.resolve().then(function () { return S.unpack(unb64(d)); }).then(function (raw) { decode(raw); RAW[id] = raw; return store(id).then(function () { return true; }); })
+        .catch(function (e) { LOST[id] = 1; ST.err = '불러온 파일: ' + (e && e.message || e); console.warn(TAG + ' 파일에 담긴 가닥을 못 읽음', e); return false; }).then(function (ok) { delete LOADING[id]; return ok; });
+    }); } catch (e) { ST.err = String(e && e.message || e); }
+  }
+  var had = refs(), save0 = saveCustomStylesToStorage;
+  saveCustomStylesToStorage = function () { // eslint-disable-line no-global-assign
+    absorb(); var r = save0.apply(this, arguments), now = refs(); fresh = false;
+    Object.keys(now).forEach(function (id) { if (!LOADING[id]) store(id); });
+    Object.keys(had).forEach(function (id) { if (!now[id]) { delete RAW[id]; delete DEC[id]; delete SAVED[id]; Promise.resolve().then(function () { return S.db.del(id); }).catch(function () {}); } });   // 지운 스타일
+    had = now; return r;
+  };
+  if (typeof loadCustomStylesFromStorage === 'function') { var load0 = loadCustomStylesFromStorage; loadCustomStylesFromStorage = function () { var r = load0.apply(this, arguments); had = Object.assign(had, refs()); return r; }; } // eslint-disable-line no-global-assign
+
+  /* 스타일 JSON 내보내기 — 가닥까지 한 파일에 */
+  if (typeof STYLE_IO !== 'undefined' && STYLE_IO.exportJson) {
+    STYLE_IO.maxJsonBytes = Math.max(STYLE_IO.maxJsonBytes || 0, 16 * 1024 * 1024);
+    var exp0 = STYLE_IO.exportJson;
+    STYLE_IO.exportJson = function () {
+      var st = null, self = this, args = arguments; try { st = state.selectedStyle; if (!(st && st.isCustom)) st = STYLES.find(function (s) { return s.isCustom && (s.specId === state.specAppliedId || s.id === state.specAppliedId); }); } catch (e) {}
+      var h = st && st.isCustom && st.spec && st.spec.shape; if (!h || h.v !== 2) return exp0.apply(self, args);
+      S.load(h.id).then(function (ok) { if (ok && !RAW[h.id]) return S.db.get(h.id).then(S.unpack).then(S.pack); return ok ? S.pack(RAW[h.id]) : null; }).then(function (z) {
+        if (z) h.d = b64(z); else toast(L('이 기기에 가닥 데이터가 없어 숫자만 내보내요', 'Strands are not on this device — exporting numbers only'));
+        try { exp0.apply(self, args); } finally { delete h.d; }
+      }).catch(function (e) { delete h.d; console.warn(TAG + ' 내보내기 실패', e); toast(L('스타일을 내보내지 못했어요', 'Could not export the style')); });
+      return true;
+    };
+  }
 
   /* ── 입히기 ───────────────────────────────────────────────────────────── */
   var pend = null;
-  function active() {
-    try {
-      if (!S.on || !S.apply) return null;
-      var id = pend || state.specAppliedId; if (!id || typeof getStyleSpec !== 'function') return null;
-      var sp = getStyleSpec(id); return sp && sp.shape && sp.shape.d ? sp.shape : null;
-    } catch (e) { return null; }
-  }
+  function shapeOf(id) { try { var sp = id && typeof getStyleSpec === 'function' ? getStyleSpec(id) : null, h = sp && sp.shape; return h && h.v === 2 && h.id ? h : null; } catch (e) { return null; } }
+  function active() { if (!S.on || !S.apply) return null; var h = null; try { h = shapeOf(pend || state.specAppliedId); } catch (e) {} return h && (DEC[h.id] || RAW[h.id]) ? h : null; }
   S.active = active;
-  function moved(s, g, sh, lenO, styO) {                                    // 슬라이더 — 등록 때 값에서 움직인 만큼만
-    var cur = (state.sections && state.sections[s.sec]) || {}, base = sh.sty || {}, sty = {};
+
+  /* 이 손님 두상에 옮긴 가닥 */
+  function place(D, E, colorOf) {
+    var out = new Array(D.n), w = 0, i, j, k, ax = E.a * E.cm, ay = E.b * E.cm, az = E.c * E.cm;
+    for (i = 0; i < D.n; i++) {
+      var pts = [], m = D.cnt[i], P = D.P, px = 0, py = 0, pz = 0;
+      for (j = 0; j < m; j++, w++) {
+        var x = P[w * 3], y = P[w * 3 + 1], z = P[w * 3 + 2];
+        if (j) { var d = Math.hypot((x - px) * ax, (y - py) * ay, (z - pz) * az), n = Math.min(60, Math.ceil(d / S.spanCm)); for (k = 1; k < n; k++) pts.push({ x: (px + (x - px) * k / n) * E.a, y: E.CY + (py + (y - py) * k / n) * E.b, z: (pz + (z - pz) * k / n) * E.c }); }
+        pts.push({ x: x * E.a, y: E.CY + y * E.b, z: z * E.c }); px = x; py = y; pz = z;
+      }
+      var sec = D.secs[D.sec[i]] || 'crown';
+      out[i] = { pts: pts, sec: sec, srcAngle: VIEWS[D.view[i]] || 'front', color: colorOf(sec), colors: null, mannequin: true, _full: true };
+    }
+    return out;
+  }
+  S.place = place;
+  var memo = new WeakMap();
+  function fullModel(m) {
+    var h = active(); if (!h || !m || !m.strands || m._fullId) return m;
+    var E = env(m); if (!E) return m;
+    var key = [h.id, E.a, E.b, E.c, E.CY].join(), hit = memo.get(m); if (hit && hit.key === key) return hit.m;
+    try {
+      var col = {}, any = null, i, s; for (i = 0; i < m.strands.length; i++) { s = m.strands[i]; if (s.color) { any = any || s.color; if (!col[s.sec]) col[s.sec] = s.color; } }
+      var list = place(dec(h.id), E, function (k) { return col[k] || any || '#1a1a1a'; }), f = Object.assign({}, m, { strands: list, mannequin: true, _fullId: h.id });
+      ST.drawn = list.length; memo.set(m, { key: key, m: f }); return f;
+    } catch (e) { ST.err = '입히기: ' + (e && e.message || e); LOST[h.id] = 1; delete RAW[h.id]; delete DEC[h.id]; console.warn(TAG + ' 입히기 실패 — 숫자로', e); return m; }
+  }
+  var PD = Object.getOwnPropertyDescriptor(state, 'hair3Dneutral');
+  if (PD && PD.get) Object.defineProperty(state, 'hair3Dneutral', { enumerable: true, configurable: true, get: function () { return fullModel(PD.get.call(this)); }, set: function (v) { PD.set.call(this, v); } });
+  else console.warn(TAG + ' hair3Dneutral 접근자를 못 찾음 — 입히기가 안 됨');
+
+  function moved(s, sh, lenO, styO) {                                       // 슬라이더 — 등록 때 값에서 움직인 만큼만
+    var g = s.pts, cur = (state.sections && state.sections[s.sec]) || {}, base = sh.sty || {}, sty = {};
     try { sty = (styO != null ? styO : uniformStyling()) || stylingForRoot(s.pts[0]) || {}; } catch (e) {}
     try {
       var L0 = sh.len && sh.len[s.sec], L1 = typeof lenO === 'number' ? lenO : cur.length;
@@ -326,58 +259,61 @@ var SHAPE_SPEC = (function () {
       var fl = (sty.flow || 0) - (base.flow || 0); if (fl) g = flowCurlStrand3D(g, fl);
       var sl = (sty.sleek || 0) - (base.sleek || 0); if (sl > 0) g = sleekStrand3D(g, sl);
     } catch (e) { if (!ST.err) ST.err = '슬라이더: ' + (e && e.message || e); }
-    return g;
+    return g && g.length >= 2 ? g : s.pts;
   }
-  var envM = null, envV = null, envT = 0;
-  function envNow() { var m = null; try { m = state.hair3Dneutral; } catch (e) {} var t = Date.now(); if (m !== envM || !envV || t - envT > 500) { envM = m; envV = env(m); envT = t; if (envV) envV.k = envKey(envV); } return envV; }
   STYLE_PATHS._adjust = function (s, lenO, styO) {
-    var sh = active();
-    if (sh && s && s.mannequin && s.pts && s.pts.length >= 2) {
-      try {
-        var E = envNow(), m = s._shp;
-        if (E) {
-          if (!m || m.d !== sh.d || m.k !== E.k || m.r !== s.pts[0]) {
-            if (s._shI === undefined) s._shI = s.fringe ? (++seq % 997) * 0.618034 : 0;      // 앞머리로 내려 심은 가닥은 뿌리가 같아 번호로 가름
-            m = s._shp = { d: sh.d, k: E.k, r: s.pts[0], p: make(sh, E, s.pts[0], s._shI) }; if (m.p) ST.used++; else ST.fell++;
-          }
-          if (m.p) return moved(s, m.p, sh, lenO, styO);
-        }
-      } catch (e) { if (!ST.err) console.warn(TAG + ' 입히기 실패 — 예전 경로', e); ST.err = String(e && e.message || e); }
-    }
+    if (s && s._full) { var sh = active(); return sh ? moved(s, sh, lenO, styO) : s.pts; }
     return P0.adjust.apply(this, arguments);
   };
-  _fringeTrimOut = function (st, pts) { return active() ? pts : P0.fringe.apply(this, arguments); };   // eslint-disable-line no-global-assign — 앞머리도 원본 형태 그대로
-  STYLE_PATHS._sigTail = function () { var r = P0.sig.apply(this, arguments) || '', sh = active(); return sh ? r + '|shp' + sh.n + ':' + sh.d.length + ':' + S.scatter : r; };
-  /* 길이 역산을 건너뜀 — 형태에 이미 길이가 들어 있음. 슬라이더는 등록 때 값으로 */
+  _fringeTrimOut = function (st, pts) { return st && st._full ? pts : P0.fringe.apply(this, arguments); };   // eslint-disable-line no-global-assign
+  STRAND_BUDGET.maskFor = function (m) { return m && m._fullId ? null : P0.mask.apply(this, arguments); };    // 조정 화면에서도 전부(원본 머리와 같게)
+  STYLE_PATHS._sigTail = function () { var r = P0.sig.apply(this, arguments) || '', sh = active(); return sh ? r + '|full' + sh.id : r; };
+  /* 길이 역산을 건너뜀 — 가닥에 이미 길이가 들어 있음. 슬라이더는 등록 때 값으로 */
   FLOW_SPEC._beginApply = function (id) {
-    var c = P0.beg.apply(this, arguments), sp = null, h = null, was = pend; try { sp = getStyleSpec(id); } catch (e) {}
-    pend = id;
-    if (S.on && S.apply && sp && sp.shape && sp.shape.d) { h = {}; ['tipAt', 'lenCm', 'lenFallback', 'clipperZone'].forEach(function (k) { h[k] = sp[k]; }); sp.tipAt = undefined; sp.lenCm = undefined; sp.lenFallback = sp.shape.len; sp.clipperZone = {}; ST.used = ST.fell = ST.pushed = 0; ST.err = null; }
+    var c = P0.beg.apply(this, arguments), was = pend, sp = null, h = null; pend = id; ST.err = null;
+    if (active()) { sp = getStyleSpec(id); h = {}; ['tipAt', 'lenCm', 'lenFallback', 'clipperZone', 'fade'].forEach(function (k) { h[k] = sp[k]; }); sp.tipAt = undefined; sp.lenCm = undefined; sp.lenFallback = sp.shape.len; sp.clipperZone = {}; sp.fade = undefined; }   // 페이드도 이미 가닥에 들어 있음
     return { c: c, sp: sp, h: h, was: was };
   };
   FLOW_SPEC._endApply = function (x) {
     if (x.h) Object.keys(x.h).forEach(function (k) { if (x.h[k] === undefined) delete x.sp[k]; else x.sp[k] = x.h[k]; });
     pend = x.was; P0.end.call(this, x.c);
   };
-
-  /* ── 재기 — 지금 사진의 가닥을 저장했다가 같은 뿌리에 되돌려 원본과 비교 ─── */
-  S.compare = function (strands, sh, E) {
-    var src = prep(strands, E), out = [], miss = 0, own = [];
-    strands.forEach(function (s) { if (!s.pts || s.pts.length < 3) return; var p = make(sh, E, s.pts[0], 0); if (p) { out.push({ pts: p }); if (out.length % 5 === 0) { var a = prep([s], E)[0], b = prep([{ pts: p }], E)[0], q, t = 0; if (a && b) { var L = Math.min(a.L, b.L); for (q = 1; q <= 12; q++) t += dist(at(a.p, a.A, L * q / 12), at(b.p, b.A, L * q / 12)); own.push(t / 12); } } } else miss++; });
-    var dst = prep(out, E); function key(p) { return Math.floor(p.x) + ',' + Math.floor(p.y) + ',' + Math.floor(p.z); }
-    function cloud(l) { var a = []; l.forEach(function (x, n) { if (n % Math.max(1, Math.floor(l.length / 4000))) return; for (var s = 0; s <= x.L; s += 1) a.push(at(x.p, x.A, s)); }); return a; }
-    function near(A, B) { var g = new Map(), r = []; B.forEach(function (p) { var k = key(p), a = g.get(k); if (!a) g.set(k, a = []); a.push(p); }); A.forEach(function (p) { var b = 9, x, y, z; for (x = -1; x <= 1; x++) for (y = -1; y <= 1; y++) for (z = -1; z <= 1; z++) { var a = g.get((Math.floor(p.x) + x) + ',' + (Math.floor(p.y) + y) + ',' + (Math.floor(p.z) + z)); if (a) for (var q = 0; q < a.length; q++) b = Math.min(b, dist(p, a[q])); } r.push(b); }); return r; }
-    var a = cloud(src), b = cloud(dst), f = near(a, b), g = near(b, a);
-    var over = function (r) { return +(100 * r.filter(function (v) { return v > 1; }).length / Math.max(1, r.length)).toFixed(1); };
-    return { '같은 뿌리 가닥끼리 거리 중앙/90%(cm)': quant(own, 0.5).toFixed(2) + ' / ' + quant(own, 0.9).toFixed(2), 원본가닥: src.length, 되돌린가닥: dst.length, 못찾음: miss, '빠진 자리(1cm 넘음 %)': over(f), '없던 자리(1cm 넘음 %)': over(g), '거리 90%(cm)': +quant(g, 0.9).toFixed(2),
-      '길이 중앙 원본/되돌림(cm)': quant(src.map(function (x) { return x.L; }), 0.5).toFixed(1) + ' / ' + quant(dst.map(function (x) { return x.L; }), 0.5).toFixed(1) };
+  /* 가닥 데이터를 먼저 꺼낸 뒤 검 — 꺼내는 동안 다른 스타일을 고르면 그쪽이 이김 */
+  var turn = 0, asr0 = applyStyleSpecAndRender;
+  applyStyleSpecAndRender = function (id) { // eslint-disable-line no-global-assign
+    var self = this, args = arguments, h = S.on && S.apply ? shapeOf(id) : null, my = ++turn;
+    if (h && state.specAppliedId !== id && !DEC[h.id] && !RAW[h.id]) {
+      if (!LOST[h.id]) {
+        var tag = null; try { tag = document.getElementById('adjustStyleTag'); if (tag) tag.textContent = L('가닥 불러오는 중…', 'Loading strands…'); } catch (e) {}
+        S.load(h.id).then(function () { if (my === turn) applyStyleSpecAndRender.apply(self, args); });
+        return null;
+      }
+      console.warn(TAG + ' 이 기기에 가닥 데이터가 없음 — 숫자(cm)로 입힘'); toast(L('이 기기에 가닥 데이터가 없어 비슷한 길이로만 입혔어요', 'Strands are not on this device — applied by length only'));
+    }
+    return asr0.apply(self, args);
   };
-  S.selfTest = function () { var m = photo(), E = env(m); if (!m || !m.strands || !E) { console.warn(TAG + ' 3D를 먼저 만드세요'); return null; } var sh = S.build(m.strands, E); if (!sh) return null; var r = S.compare(m.strands, sh, E); console.log(S.lines()[1]); console.log(TAG + ' 되돌려 보기 ' + JSON.stringify(r)); return r; };
+
+  /* ── 재기 — 지금 보이는 가닥을 저장했다가 풀어 원본과 비교 ─────────────── */
+  S.selfTest = function (strands) {
+    var m = state.hair3Dneutral, E = env(m), src = (strands || computeAdjustedHair3DStrands() || []).filter(function (s) { return s && s.pts && s.pts.length >= 2; }); if (!E || !src.length) { console.warn(TAG + ' 3D를 먼저 만드세요'); return null; }
+    var r = encode(src, E), D = decode(r.raw), out = place(D, E, function () { return null; }), g = new Map(), er = [], i, j, k;
+    function kk(p) { return Math.round(p.x * E.cm / 0.1) + ',' + Math.round((p.y - E.CY) * E.cm / 0.1) + ',' + Math.round(p.z * E.cm / 0.1); }
+    out.forEach(function (s) { var q = kk(s.pts[0]), a = g.get(q); if (!a) g.set(q, a = []); a.push(s); });
+    function far(p, Q) { var b = Infinity; for (var i = 1; i < Q.length; i++) { var a = Q[i - 1], c = Q[i], x = c.x - a.x, y = c.y - a.y, z = c.z - a.z, l = x * x + y * y + z * z, u = l > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / l)) : 0, d = Math.hypot(p.x - a.x - u * x, p.y - a.y - u * y, p.z - a.z - u * z); if (d < b) b = d; } return b * E.cm; }
+    for (i = 0; i < src.length; i += Math.max(1, Math.floor(src.length / 1500))) {
+      var p = src[i].pts, c = [], q0 = p[0], best = null; for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) for (var dz = -1; dz <= 1; dz++) { var a = g.get(kk({ x: q0.x + dx * 0.1 / E.cm, y: q0.y + dy * 0.1 / E.cm, z: q0.z + dz * 0.1 / E.cm })); if (a) c = c.concat(a); }
+      for (j = 0; j < c.length; j++) { var e = []; for (k = 0; k < p.length; k++) e.push(far(p[k], c[j].pts)); var w = Math.max.apply(null, e); if (!best || w < best.w) best = { w: w, e: e }; }
+      if (best) er = er.concat(best.e); else er.push(99);
+    }
+    er.sort(function (a, b) { return a - b; });
+    var o = { 원본가닥: src.length, 푼가닥: out.length, 점: r.src + ' → ' + r.pts, '차이 중앙(cm)': +er[er.length >> 1].toFixed(3), '차이 99%(cm)': +er[Math.floor(er.length * 0.99)].toFixed(3), '차이 최대(cm)': +er[er.length - 1].toFixed(3) };
+    console.log(TAG + ' 되돌려 보기 ' + JSON.stringify(o)); return o;
+  };
   S.lines = function () {
     var b = ST.built, sh = active();
-    return [TAG + ' ' + (S.on ? '켜짐' : '꺼짐') + ' · 지금 걸린 형태: ' + (sh ? '다발 ' + sh.n + ' · 베낀 가닥 ' + ST.used + ' / 못 찾아 예전 경로 ' + ST.fell + ' · 두피 밖으로 민 점 ' + ST.pushed : '없음') + (ST.err ? ' · ⚠ ' + ST.err : ''),
-      TAG + (b ? ' 등록 — 읽은 가닥 ' + b.src + '개(쓴 것 ' + b.used + ') → 다발 ' + b.bundles + ' · 대표 ' + b.reps + '개(평균 점 ' + b.pts + ') · ' + b.kb + 'KB · ' + b.ms + 'ms' + (b.note ? ' · 용량 맞춤: ' + b.note : '') : ' 아직 등록 없음')];
+    return [TAG + ' ' + (S.on ? '켜짐' : '꺼짐') + ' · 지금 걸린 가닥: ' + (sh ? sh.n + '개 전부(' + sh.id + ')' : '없음') + (ST.err ? ' · ⚠ ' + ST.err : ''),
+      TAG + (b ? ' 등록 — 보이는 가닥 ' + b.of + '개 → 저장 ' + b.n + '개 · 점 ' + b.src + ' → ' + b.pts + ' · ' + b.ms + 'ms' : ' 아직 등록 없음')];
   };
-  console.log(TAG + ' 설치 — 원본 머리를 등록하면 읽은 가닥을 다발 수치로 싣고, 입힐 때 걷지 않고 베낌. 끄기 SHAPE_SPEC.on=false');
+  console.log(TAG + ' 설치 — 등록하면 보이는 가닥을 전부 기기에 저장하고, 입힐 때 그대로 옮겨 그림. 끄기 SHAPE_SPEC.on=false');
   return S;
 })();
