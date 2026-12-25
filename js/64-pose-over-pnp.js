@@ -8,6 +8,8 @@
   var inner = W.getViewYawDeg;
   W.getViewYawDeg = function (angle) {
     var v = inner(angle);
+    /* (2026-12-25) 360 촬영 사진은 센서 우선 — 센서 각도가 있으면 57(센서 · 튀면 축 회전)과 59 미세조정 값을 그대로 둠 */
+    try { if (typeof VIEWS360 !== 'undefined' && VIEWS360.sensorYaw && VIEWS360.sensorYaw(angle) != null) return v; } catch (e) {}
     try {
       if (typeof SIDE_POSE_YAW !== 'undefined' && SIDE_POSE_YAW.overPnp !== false && SIDE_POSE_YAW.overUsed
           && typeof SIDE_POSE_YAW.overUsed[angle] === 'number') return SIDE_POSE_YAW.overUsed[angle];
