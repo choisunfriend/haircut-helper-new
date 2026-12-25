@@ -1952,6 +1952,69 @@ function cullScalpUnderFace(geo, skull, kIn){
   }catch(e){ console.warn('[3D·두피면] 얼굴 밑 삼각형 정리 실패(그대로 둡니다):', e && e.message); }
 }
 
+/* ── 목 ↔ 두상 이음 (2026-12-25) ─────────────────────────────────────────────
+   사용자: "gnm 수정하기 전에는 목이 원통형이 아니라 매끈하게 이어지는 모습이었는데, 지금 원통형에 머리를 얹은 식으로 바뀌었어"
+   원인: 목(기둥)은 그대로인데 GNM 두상(65)이 목덜미·아래쪽에서 들어감 → 목 윗단 높이의 두상이 목보다 좁아져
+     예전엔 두상 속에 묻혀 있던 <b>기둥 윗테두리</b>가 밖으로 드러남.
+   지금: 옆·뒤에서 목 기둥 → 두상 면을 한 곡면으로 이음. 아래는 목 기둥 면·목 색, 위는 두상 면·두상 색에서 끝남(두 끝 기울기도 맞춤).
+     앞(턱 밑)은 안 건드림. 두상·목·헤어 자료는 그대로. 끄기 NECK_BLEND.on=false(3D 다시 열기) */
+var NECK_BLEND = Object.assign({ on: true, downCm: 3, overCm: 1.2, maxUpCm: 8, from: 50, full: 85, rows: 14, cols: 96, last: null }, (typeof window !== 'undefined' && window.NECK_BLEND) || {});
+function buildNeckBlendMesh(neckMesh, headMesh){
+  if(!NECK_BLEND.on || !neckMesh || !headMesh) return null;
+  const NP = neckMesh.geometry.attributes.position, NC = neckMesh.geometry.attributes.color;
+  const HP = headMesh.geometry.attributes.position, HC = headMesh.geometry.attributes.color, hs = headMesh.scale, hy = headMesh.position.y;
+  const TH = 24, ROW = TH + 1, RS = Math.floor((NP.count - 1) / ROW) - 1;       // buildRealNeckMesh의 고리 격자
+  if(RS < 1 || !NC) return null;
+  let cm = 16.4; try{ const r = faceRulerCmPerUnit(getFaceMetrics()); if(r && r.x > 1) cm = r.x; }catch(e){FALLBACK.err('12a:neckBlend',e)}
+  let T = null; try{ if(typeof GNM_SKULL !== 'undefined' && GNM_SKULL.on && GNM_SKULL.shape) T = GNM_SKULL.table(); }catch(e){FALLBACK.err('12a:neckBlendT',e)}
+  const yT = NP.getY(0), yB = NP.getY(RS * ROW), y0 = Math.max(yB, yT - NECK_BLEND.downCm / cm);
+  /* 목 기둥 면 — 기둥 격자를 그대로 보간(식을 두 벌로 안 둠) */
+  const neckAt = (f, y, A, k) => {
+    const v = Math.max(0, Math.min(RS - 1e-6, (yT - y) / (yT - yB) * RS)), i = v | 0, a = v - i, u = Math.min(TH - 1e-6, f * TH), j = u | 0, b = u - j;
+    const g = (r, c) => A.array[(r * ROW + c) * 3 + k];
+    return (g(i, j) * (1 - b) + g(i, j + 1) * b) * (1 - a) + (g(i + 1, j) * (1 - b) + g(i + 1, j + 1) * b) * a;
+  };
+  /* 두상 면 — 높이 y, 수평 방향 (dx,dz)에서 축까지의 거리. 두상 밖 높이면 0 */
+  const headR = (dx, dz, y) => {
+    const yy = y - hy, inside = r => { const x = dx * r, z = dz * r, rho = Math.sqrt(x*x/(hs.x*hs.x) + yy*yy/(hs.y*hs.y) + z*z/(hs.z*hs.z)); return rho < (T ? GNM_SKULL.kAt(x, yy, z, T) : 1); };
+    if(!inside(1e-4)) return 0;
+    let lo = 1e-4, hi = 1.5 * Math.max(hs.x, hs.z); for(let i = 0; i < 22; i++){ const m = (lo + hi) / 2; if(inside(m)) lo = m; else hi = m; }
+    return lo;
+  };
+  const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  const headCol = (x, y, z) => { let bd = 1e9, bi = 0; for(let i = 0; i < HP.count; i++){ const a = HP.getX(i)*hs.x - x, b = HP.getY(i)*hs.y + hy - y, c = HP.getZ(i)*hs.z - z, d = a*a + b*b + c*c; if(d < bd){ bd = d; bi = i; } }
+    const m = headMesh.material.color; return HC ? [HC.getX(bi)*m.r, HC.getY(bi)*m.g, HC.getZ(bi)*m.b] : [m.r, m.g, m.b]; };
+  const N = NECK_BLEND.cols, M = NECK_BLEND.rows, P = [], C = [], I = [], ups = [];
+  let gapMax = 0;
+  for(let j = 0; j <= N; j++){
+    const f = j / N, nx = neckAt(f, y0, NP, 0), nz = neckAt(f, y0, NP, 2), r0 = Math.hypot(nx, nz), dx = nx / r0, dz = nz / r0;
+    const w = smooth((Math.abs(Math.atan2(dx, dz)) * 180 / Math.PI - NECK_BLEND.from) / (NECK_BLEND.full - NECK_BLEND.from));
+    /* 만나는 높이 — 두상이 목보다 overCm 넓어지는 곳 */
+    const yEnd = yT + NECK_BLEND.maxUpCm / cm, st = 0.1 / cm; let y1 = yT; while(y1 < yEnd && headR(dx, dz, y1) < r0 + NECK_BLEND.overCm / cm) y1 += st;
+    const r1 = headR(dx, dz, y1), h = y1 - y0, e = 0.3 / cm;
+    let m1 = (headR(dx, dz, y1 + e) - headR(dx, dz, y1 - e)) / (2 * e); m1 = Math.max(0, Math.min(m1, 2.8 * Math.max(0, r1 - r0) / h));
+    ups.push(y1);
+    const hc = headCol(dx * r1, y1, dz * r1);
+    for(let i = 0; i <= M; i++){
+      const t = i / M, y = y0 + h * t, t2 = t * t, t3 = t2 * t;
+      const rb = (2*t3 - 3*t2 + 1) * (r0 + 0.002) + (3*t2 - 2*t3) * (r1 - 0.002) + (t3 - t2) * h * m1;
+      const rh = headR(dx, dz, y), under = r0 * 0.96, r = under + (rb - under) * w;   // 앞쪽으로 가며 목·두상 속으로 묻힘
+      if(w > 0.99 && rh > 0 && y > yT) gapMax = Math.max(gapMax, r - rh);
+      P.push(dx * r, y, dz * r);
+      const s = smooth(t); for(let k = 0; k < 3; k++) C.push(neckAt(f, Math.min(y, yT), NC, k) * (1 - s) + hc[k] * s);
+    }
+  }
+  for(let j = 0; j < N; j++) for(let i = 0; i < M; i++){ const a = j * (M + 1) + i, b = a + M + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(C), 3)); g.setIndex(I); g.computeVertexNormals();
+  const mat = neckMesh.material.clone(); mat.side = THREE.DoubleSide;
+  const mesh = new THREE.Mesh(g, mat); mesh.name = 'neckBlend';
+  const back = ups[0];
+  NECK_BLEND.last = { backUpCm: (back - yT) * cm, sideUpCm: (ups[N >> 2] - yT) * cm, gapCm: gapMax * cm };
+  console.log('[3D·목 이음] 목 → 두상을 한 곡면으로 — 목 윗단 위로 뒤 ' + NECK_BLEND.last.backUpCm.toFixed(1) + 'cm · 옆 ' + NECK_BLEND.last.sideUpCm.toFixed(1) + 'cm에서 두상과 만남 · 두상 면 밖으로 최대 ' + NECK_BLEND.last.gapCm.toFixed(1) + 'cm (끄기 NECK_BLEND.on=false)');
+  return mesh;
+}
+
 // 절차적 두상: 타원(스케일된 구)으로 두상 근사. getFaceMetrics()가 뽑아낸 실측
 // 종횡비/좌표 변환(projector)과 실제 두피색(skinColorCss)을 반영해서 "이 사람
 // 사진에서 뽑을 수 있는 정보는 최대한 쓴" 근사치로 만든다. 여전히 진짜 3D
@@ -2052,6 +2115,7 @@ function buildProceduralHead(skinColorCss){ // faceMetrics 인자 제거 — 내
   // 시각적 차이가 있는지는 실기기에서 확인 필요.
   const neckMesh = buildRealNeckMesh(skinColor);
   group.add(neckMesh);
+  try{ const nb = buildNeckBlendMesh(neckMesh, headMesh); if(nb) group.add(nb); }catch(e){FALLBACK.err('12a:neckBlend',e)}   // (2026-12-25) 목 ↔ 두상 이음
 
   // 버그 수정(2026-07-14): 귀 메쉬 제거 — "얼굴이랑 뒤통수 사이에 살구색
   // 덩어리가 붙어있다"는 실기기 피드백의 정체가 이거였음. buildEarMeshes는
