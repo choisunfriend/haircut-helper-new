@@ -48,6 +48,7 @@ function makeContext(){
     Uint8Array, Uint8ClampedArray, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array,
     ArrayBuffer, DataView, TextEncoder, TextDecoder, URL, structuredClone,
     setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask,
+    btoa, atob,
     requestAnimationFrame:(f)=>setTimeout(()=>f(0),0), cancelAnimationFrame:clearTimeout,
     document: doc, navigator:{ userAgent:'node', language:'ko', mediaDevices:{} },
     location:{ href:'http://localhost/', search:'', hash:'', protocol:'http:' },
@@ -68,6 +69,8 @@ function makeContext(){
     bodySegmentation: new Proxy({}, { get(){ return ()=>{}; } }),
     addEventListener(){}, removeEventListener(){}, alert(){}, prompt(){ return null; },
   };
+  /* (2026-12-24) 계산 엔진(core.wasm)도 앱처럼 — index.html 인라인 로더 자리. 준비는 비동기라 쓰는 검사는 한 박자 기다릴 것 */
+  try{ const wb = fs.readFileSync(path.join(JS,'core.wasm')); ctx.__SPCORE_BYTES = Promise.resolve(wb.buffer.slice(wb.byteOffset, wb.byteOffset + wb.length)); }catch(e){}
   ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
   return vm.createContext(ctx);
 }
