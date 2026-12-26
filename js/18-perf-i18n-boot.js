@@ -2309,7 +2309,29 @@ function showToast(msg){
   toastTimer=setTimeout(()=>el.classList.remove('show'),2800);
 }
 
+/* (2026-12-26) 「새로 시작」 — 사진과 분석 결과는 두고 스타일만 처음으로
+   예전에는 사진·머리 영역·3D까지 모두 비워서, 같은 사진에 스타일만 새로 걸 때도 처음부터 다시 분석했다.
+   사진을 바꾸면 PHOTO_CHANGE(05)가 촬영 화면을 떠날 때 알아채고 전부 다시 분석하므로 여기서 지울 필요가 없다.
+   분석이 끝난 사진이 없으면 아래 startNewCustomer가 예전처럼 전부 비운다. 끄기 window.KEEP_ON_RESTART=false */
+function restartKeepPhotos(){
+  if(window.KEEP_ON_RESTART === false || !PHOTO_CHANGE.on || !stylePrepDone || !ANGLES.some(a=>state.shots[a])) return false;
+  if(typeof combClear === 'function') combClear();
+  state.aiOutfitRecommendation=null;
+  state.selectedStyle=null; state.pendingSpecId=null;   // specAppliedId는 3D에 입혀진 상태라 둔다 — 다음 스타일을 걸 때 05가 비운다
+  if(typeof syncStyleDeleteBtn === 'function') syncStyleDeleteBtn();
+  state.currentCaptureIndex=0; state.currentSection='crown';
+  SECTION_ORDER.forEach(id=>{ state.sections[id] = {...SECTIONS[id].defaults}; });
+  state._globalCurl = 30;
+  if(typeof resetFade === 'function') resetFade();
+  document.querySelectorAll('.style-card').forEach(c=>c.classList.remove('selected'));
+  document.getElementById('toAdjustBtn').disabled=true;
+  ['adjust','result','model3d'].forEach(id=>{ const t=document.getElementById('nav-'+id); if(t) t.disabled=true; });
+  updateAngleUI();
+  navTo('capture');
+  return true;
+}
 function startNewCustomer(){
+  if(restartKeepPhotos()) return;   // (2026-12-26) 분석해 둔 사진이 있으면 스타일만 초기화
   PHOTO_CHANGE._forget();   // (옛 49) 사진까지 지우므로 사진 지문도 비움(05)
   stylePrepDone=false;
   state.hair3D=null; state.hair3Dneutral=null; // (11차) 3D 모델 캐시도 새 고객마다 무효화
