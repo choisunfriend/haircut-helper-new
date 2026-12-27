@@ -11,7 +11,7 @@ var PERSP_PROBE = (function () {
   'use strict';
   var W = window, TAG = '[원근 측정]';
   var P = { fov: 65, fovs: [20, 35, 50, 65, 80], prior: [8, 8, 8, 0.1, 30, 15], huber: 4, folds: 5, cellPx: 40,
-            minHair: 40, gainMin: 0.1, pxMin: 0.3, last: null, text: '',
+            minHair: 40, gainMin: 0.1, pxMin: 0.3, cyclePx: 6, keepMin: 0.15, rawMin: 0.75, last: null, text: '',
             gridPx: 4, maxPts: 900, rr: 4, stepRaw: 4.5, search: 60, coarse: 6, nccMin: 0.7 };
   var NP = 6, STEP = [0.05, 0.05, 0.05, 0.002, 0.2, 0.2];
 
@@ -114,11 +114,13 @@ var PERSP_PROBE = (function () {
              ppx: (fw / 2 - v.ox) / v.ka, ppy: (fh / 2 - v.oy) / v.ka, longPx: Math.max(fw, fh) / v.ka };
   }
   /* 머리 무늬 점 — 59 matches와 같은 방식(두피 타원 접평면 조각 · NCC · ±search px). 찾는 자리는 두 식에 공통 */
-  function hairPts(A, B, vA, vB, sA, sB, iw, ih, E) {
+  function hairPts(A, B, vA, vB, sA, sB, iw, ih, E, list) {   // list = 격자 대신 이 자리들만(되돌려 찾기)
     var rr = P.rr, n = (2 * rr + 1) * (2 * rr + 1), st = P.stepRaw / (vA.ka * vA.k), offs = [], cand = [], out = [], q = [0, 0], R = A.R, S = P.search, cs = P.coarse, x, y, k;
     for (y = -rr; y <= rr; y++) for (x = -rr; x <= rr; x++) offs.push([x * st, y * st]);
     var a2 = 1 / (E.a * E.a), b2 = 1 / (E.b * E.b), c2 = 1 / (E.c * E.c), bA = [R[6], R[7], R[8]], bB = [B.R[6], B.R[7], B.R[8]], O = [0, 0, 0];
-    for (y = 0; y < ih; y += P.gridPx) for (x = 0; x < iw; x += P.gridPx) {
+    var seeds = list || []; if (!list) for (y = 0; y < ih; y += P.gridPx) for (x = 0; x < iw; x += P.gridPx) seeds.push([x, y]);
+    for (var si = 0; si < seeds.length; si++) {
+      x = seeds[si][0]; y = seeds[si][1];
       if (!(sA.at(x, y) > 0)) continue;
       ray(A, x, y, 0, O);
       var qa = bA[0] * bA[0] * a2 + bA[1] * bA[1] * b2 + bA[2] * bA[2] * c2, qb = 2 * (O[0] * bA[0] * a2 + O[1] * bA[1] * b2 + O[2] * bA[2] * c2), qc = O[0] * O[0] * a2 + O[1] * O[1] * b2 + O[2] * O[2] * c2 - 1, D = qb * qb - 4 * qa * qc;
@@ -126,7 +128,7 @@ var PERSP_PROBE = (function () {
       var t = (-qb + Math.sqrt(D)) / (2 * qa), X = O[0] + t * bA[0], Y = O[1] + t * bA[1], Z = O[2] + t * bA[2], nx = X * a2, ny = Y * b2, nz = Z * c2, nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
       var nv = nx * bA[0] + ny * bA[1] + nz * bA[2]; if (nv < 0.3 || nx * bB[0] + ny * bB[1] + nz * bB[2] < 0.3) continue;
       proj(B, X, Y, Z, q); if (!(sB.at(q[0], q[1]) > 0)) continue;
-      cand.push([x, y, X, Y, Z, nx, ny, nz, nv]);
+      cand.push([x, y, X, Y, Z, nx, ny, nz, nv, si]);
     }
     if (cand.length > P.maxPts) { var stp = cand.length / P.maxPts, c3 = []; for (k = 0; k < P.maxPts; k++) c3.push(cand[Math.floor(k * stp)]); cand = c3; }
     var a = new Float32Array(n), bb = new Float32Array(n), Q = new Float32Array(2 * n), mid = (n - 1) >> 1;
@@ -144,9 +146,15 @@ var PERSP_PROBE = (function () {
       var x0 = bx, y0 = by;
       for (sy = y0 - cs + 1; sy < y0 + cs; sy++) for (sx = x0 - cs + 1; sx < x0 + cs; sx++) { v = score(sx, sy); if (v > best) { best = v; bx = sx; by = sy; } }
       if (best < P.nccMin || Math.abs(bx) >= S - 1 || Math.abs(by) >= S - 1) return;
-      out.push({ kind: 'hair', a: [c[0], c[1]], b: [Q[2 * mid] + bx, Q[2 * mid + 1] + by] });
+      out.push({ kind: 'hair', i: c[9], a: [c[0], c[1]], b: [Q[2 * mid] + bx, Q[2 * mid + 1] + by] });
     });
     out.cand = cand.length; return out;
+  }
+  /* 되돌려 찾기 — 옆 사진에서 찾은 자리에서 정면으로 거꾸로 찾아 처음 자리로 돌아온 짝만 진짜로 봄(비슷한 컬끼리 우연히 맞은 짝 거름) */
+  function cycleHair(A, B, vA, vB, sA, sB, iw, ih, iwB, ihB, E) {
+    var H = hairPts(A, B, vA, vB, sA, sB, iw, ih, E), keep = [];
+    if (H.length) hairPts(B, A, vB, vA, sB, sA, iwB, ihB, E, H.map(function (h) { return h.b; })).forEach(function (q) { var h = H[q.i]; if (Math.hypot(q.b[0] - h.a[0], q.b[1] - h.a[1]) <= P.cyclePx) keep.push(h); });
+    keep.cand = H.cand; keep.raw = H.length; return keep;
   }
   function folds(pts) {   // 이웃한 점은 같은 묶음 — 자리(칸)로 나눔
     pts.forEach(function (q) { var i = Math.floor(q.a[0] / P.cellPx), j = Math.floor(q.a[1] / P.cellPx); q.fold = (((i + 2 * j) % P.folds) + P.folds) % P.folds; });
@@ -161,11 +169,11 @@ var PERSP_PROBE = (function () {
     return { gH: gH, gF: gF, win: win, n: n, v: v };
   }
   P._evalPair = function (A, B, pts) { folds(pts); var o = evalModel(A, B, pts, 0), p = evalModel(A, B, pts, P.fov); return { ortho: o, persp: p, scan: P.fovs.map(function (f) { return f === P.fov ? p : evalModel(A, B, pts, f); }), judge: judge(o, p) }; };
-  P._t = { proj: proj, ray: ray, rotD: rotD, mul: mul, withFov: withFov, hairPts: hairPts, camOf: camOf };
+  P._t = { proj: proj, ray: ray, rotD: rotD, mul: mul, withFov: withFov, hairPts: hairPts, camOf: camOf, cycleHair: cycleHair };
 
   var VT = { better: '원근 식이 더 잘 맞음', same: '차이 없음(10% 미만)', worse: '원근 식이 더 안 맞음', mixed: '얼굴·머리 결과가 엇갈림' };
   P.run = function () {
-    var L = [TAG + ' v1 · ' + new Date().toLocaleString()], t0 = Date.now(), res = {}, why = null;
+    var L = [TAG + ' v2 · ' + new Date().toLocaleString()], t0 = Date.now(), res = {}, why = null;
     var C = (typeof HAIR_CAM_FIT !== 'undefined') && HAIR_CAM_FIT.cams, E = null;
     try { E = getScalpEllipsoid(); } catch (e) {}
     if (!C || !C.front) why = '3D 카메라가 없습니다. 사진을 분석해 3D 머리까지 만든 뒤 다시 눌러 주세요.';
@@ -184,10 +192,12 @@ var PERSP_PROBE = (function () {
         if (!B) { L.push('  사진·카메라 없음 — 안 잼'); return; }
         if (C._lm[n] !== (state.landmarks && state.landmarks[n])) { L.push('  사진이 바뀜 — 3D를 다시 만든 뒤'); return; }
         var sA = getViewMaskSampler('front'), sB = getViewMaskSampler(n);
-        var H = sA && sB ? hairPts(A, B, vA, vB, sA, sB, mi.w, mi.h, E) : [];
+        var mB = state.hairMasks[n], H = sA && sB ? cycleHair(A, B, vA, vB, sA, sB, mi.w, mi.h, mB.w, mB.h, E) : [];
         var F = lA && lB && lA.length === lB.length ? lA.map(function (q, i) { return { kind: 'face', a: q, b: lB[i] }; }) : [];
-        L.push('  점: 얼굴 ' + F.length + ' · 머리 ' + H.length + (H.cand ? '/' + H.cand : ''));
-        if (H.length < P.minHair || F.length < 50) { L.push('  판정 못 함: ' + (H.length < P.minHair ? '머리 점이 ' + P.minHair + '개보다 적음' : '얼굴 점 없음')); return; }
+        L.push('  점: 얼굴 ' + F.length + ' · 머리 ' + H.length + ' (비슷한 짝 ' + (H.raw || 0) + '개 중 되돌려 찾아도 같은 자리인 것 · 후보 ' + (H.cand || 0) + ')');
+        var rk = Math.min(vA.ka * vA.k, vB.ka * vB.k); if (rk < P.rawMin) L.push('  ⚠ 원본이 분석 사진보다 작음(×' + rk.toFixed(2) + ') — 머릿결 비교가 어려움');
+        var bad = F.length < 50 ? '얼굴 점 없음' : H.length < P.minHair ? '두 사진에서 확실히 같은 머리 점이 ' + P.minHair + '개보다 적음' : H.length < P.keepMin * H.raw ? '머리 짝이 거의 되돌아오지 않음(우연히 맞은 짝이 많음)' : '';
+        if (bad) { L.push('  판정 못 함: ' + bad); return; }
         var r = P._evalPair(A, B, H.concat(F)), o = r.ortho, p = r.persp, j = r.judge; res[n] = r; r.nHair = H.length;
         L.push('  어긋남(px)          지금 식   원근 식   변화',
                '  머리              ' + f1(o.hair).padStart(8) + f1(p.hair).padStart(10) + pc(j.gH).padStart(8),
@@ -199,7 +209,7 @@ var PERSP_PROBE = (function () {
       } catch (e) { L.push('  오류: ' + (e && e.message)); try { console.error(TAG, e); } catch (x) {} }
     });
     var ks = Object.keys(res), vs = ks.map(function (k) { return res[k].judge.v; }), sum;
-    if (!ks.length) sum = '판정 못 함 — 잴 수 있는 옆 사진이 없습니다.';
+    if (!ks.length) sum = '판정 못 함 — 이 사진으로는 원근이 도움이 되는지 알 수 없습니다(도움이 안 된다는 뜻이 아님).';
     else if (vs.every(function (v) { return v === 'better'; })) sum = (ks.length < 2 ? '한쪽 사진만 재서 참고용: ' : '') + '원근 식이 더 잘 맞습니다. 다른 손님 사진에서도 같으면 2단계로 갈 근거가 됩니다.';
     else if (vs.every(function (v) { return v === 'same' || v === 'worse'; })) sum = '이 사진에서는 원근을 넣어도 나아지지 않습니다. 각도·마스크 쪽을 먼저 봐야 합니다.';
     else sum = '왼쪽·오른쪽 또는 얼굴·머리 결과가 엇갈려 이 사진만으로는 정할 수 없습니다.';
