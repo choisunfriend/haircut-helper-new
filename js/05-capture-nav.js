@@ -913,7 +913,7 @@ var SHOT360 = (function () {
       if (!(dt > 0 && dt < 0.25)) return;                                  // 첫 표본·멈췄다 온 표본은 건너뜀
       var ux = 0, uy = 1, uz = 0;                                          // 세로축(기기 좌표) — 폰을 세운 상태 기본값
       if (ag && ag.x != null) { var L = Math.hypot(ag.x, ag.y, ag.z); if (L > 3) { ux = ag.x / L; uy = ag.y / L; uz = ag.z / L; } }
-      gAcc += ((rr.beta || 0) * ux + (rr.gamma || 0) * uy + (rr.alpha || 0) * uz) * dt;   // beta=x축 · gamma=y축 · alpha=z축 회전
+      gAcc += ((rr.alpha || 0) * ux + (rr.beta || 0) * uy + (rr.gamma || 0) * uz) * dt;   // (2026-12-29 gyro축) 브라우저 실제 값: alpha=x축 · beta=y축 · gamma=z축 회전
       gN++;
       if (Q.shake) {   // (12-23 shake) 손 떨림 = 회전속도 - 부드러운 흐름(0.4초)
         var wv = [rr.alpha || 0, rr.beta || 0, rr.gamma || 0];
