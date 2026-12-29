@@ -506,8 +506,11 @@ var SHOT360 = (function () {
        측정(12-25 의자, 24초에 한 바퀴): 연속 장 사이 이동 중앙 21px(4K) · 기록된 노출 25ms(1/40초)면 한 장에 8~9px 번짐. ISO는 55로 여유가 있었음.
        shutter 목표 분모(120 = 1/120초, 국내 60Hz 조명의 깜빡임 주기와 같아 줄무늬가 안 생김) · 모자란 밝기는 ISO로(shutterIso까지) → 그래도 모자라면 shutterSlow(1/60초)까지
        → 그래도 어두우면 자동 노출로 돌아감. 못 쓰는 기기(아이폰 등)는 예전 그대로 자동. 끄기 SHOT360.shutter=0 또는 주소 ?shutter=0 · 다른 값 ?shutter=200
-       결과는 PC용 정보 파일의 cam.shutter, 렌즈 이름은 cam.lens */
-    shutter: 120, shutterSlow: 60, shutterIso: 800,
+       결과는 PC용 정보 파일의 cam.shutter, 렌즈 이름은 cam.lens
+       (12-29 shutchk) 요청만 하고 끝내지 않고 카메라가 알려 주는 실제 노출을 다시 읽어 확인(shutterTol = 같은 값으로 볼 오차 15%).
+       다른 값으로 잡히면 그 셔터에 맞춰 ISO를 다시 계산 · shutterSlow(1/60초)보다 느리면 다시 요청, 그래도 안 되면 자동 노출 · 도는 중에 풀리면 다시 잡음.
+       cam.shutter의 exposure·iso는 이제 실제 값, 요청 값은 asked, 확인 여부는 checked(false = 기기가 값을 안 알려 줌) */
+    shutter: 120, shutterSlow: 60, shutterIso: 800, shutterTol: 0.15,
     hd: true, hdSide: 0.46, hdUp: 0.25, hdDown: 2.1, hdMaxPx: 1500000, hdJpeg: 0.95,
     hdSr: 2, hdSrMin: 1.25, hdSrMaxPx: 3000000, hdBlock: 48, hdR1: 3, hdFlat: 1.5, hdRej: 1.6, hdLam: 0.08, hdQueue: 2, hdSliceMs: 10,
     /* (12-23 post) 촬영 중에는 녹화 + 각도 기록만 — 사용자: "촬영부하때문에 처리한거야. 분석해줘" → "1번 처리해봐"
@@ -1943,23 +1946,48 @@ var SHOT360 = (function () {
     if (is.step > 0) i = lo + Math.round((i - lo) / is.step) * is.step;
     return { e: Math.round(e * 10) / 10, i: Math.min(hi, Math.round(i)), max: hi * Math.min(slow, et.max), min: lo * (et.min || 1) };
   }
-  function shutNote() { Q.cam.shutter = shut ? { state: shut.state, want: Q.shutter, exposure: shut.e || null, iso: shut.i || null, ref: shut.ref || null, auto: shut.auto, caps: shut.caps, log: shut.log } : null; }
+  function shutNote() { Q.cam.shutter = shut ? { state: shut.state, want: Q.shutter, exposure: shut.e || null, iso: shut.i || null, asked: shut.ask || null, checked: !!shut.checked, redo: shut.redo || 0, ref: shut.ref || null, auto: shut.auto, caps: shut.caps, log: shut.log } : null; }
   function shutAuto(my, why) {      // 자동 노출로 되돌림
     my.state = 'auto:' + why; my.e = my.i = null; if (my.timer) { clearTimeout(my.timer); my.timer = null; }
     if (my === shut) shutNote();
     console.log(TAG + ' [셔터] 자동 노출 — ' + why);
     if (my.touched) try { my.tr.applyConstraints({ advanced: [{ exposureMode: 'continuous' }] }).then(null, function () {}); } catch (e) {}
   }
-  function shutSet(my, P, next) {
-    var o = shutSplit(P, my.cp), vw = vid ? vid.videoWidth : 0; my.P = Math.min(o.max, Math.max(o.min, P)); my.touched = true;
-    my.tr.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: o.e, iso: o.i }] }).then(function () {
+  function shutNear(a, b) { return Math.abs(a - b) <= b * Q.shutterTol; }
+  function shutSec(e) { return '1/' + Math.round(1e4 / e) + '초'; }
+  function shutRead(my) { try { return my.tr.getSettings() || {}; } catch (e) { return {}; } }
+  function shutSet(my, P, next, tries) {
+    var o = shutSplit(P, my.cp), is = my.cp.iso, vw = vid ? vid.videoWidth : 0, n = 0;
+    tries = tries || 0; my.P = Math.min(o.max, Math.max(o.min, P)); my.touched = true;
+    /* gain = 실제 셔터 ÷ 요청 셔터(이 기기에서 잰 값) — 셔터가 다르게 잡히는 만큼 ISO로 되갚아 밝기를 지킴 */
+    if (my.gain !== 1) { o.i = Math.max(is.min || 1, Math.min(is.max, Q.shutterIso, o.i / my.gain)); o.i = is.step > 0 ? (is.min || 0) + Math.round((o.i - (is.min || 0)) / is.step) * is.step : Math.round(o.i); }
+    my.tr.applyConstraints({ advanced: [{ exposureMode: 'manual', exposureTime: o.e, iso: o.i }] }).then(function () { if (my === shut) check(); },
+      function (e) { if (my === shut) shutAuto(my, '거절됨 ' + ((e && e.name) || '')); });
+    function check() {              // 실제 값은 몇 프레임 늦게 바뀌므로 0.25초 간격으로 다섯 번까지 읽어 봄
+      my.timer = null;
       if (my !== shut) return;
-      var st = {}; try { st = my.tr.getSettings(); } catch (e) {}
-      if (st.exposureMode && st.exposureMode !== 'manual') { shutAuto(my, '기기가 수동 노출을 안 받음'); return; }
       if (vw && vid && vid.videoWidth && vid.videoWidth !== vw) { shutAuto(my, '영상 크기가 바뀜'); return; }
-      my.state = 'manual'; my.e = o.e; my.i = o.i; my.max = o.max; my.min = o.min; my.log.push([Date.now(), o.e, o.i]); if (my.log.length > 60) my.log.shift(); shutNote();
+      var st = shutRead(my), e = st.exposureTime, i = st.iso, man = !st.exposureMode || st.exposureMode === 'manual', want = o.e * my.gain;
+      if (!(man && e > 0 && shutNear(e, want) && (!(i > 0) || shutNear(i, o.i))) && ++n < 5) { my.timer = setTimeout(check, 250); return; }
+      if (!man) { shutAuto(my, '기기가 수동 노출을 안 받음'); return; }
+      if (!(e > 0)) { done(o.e, o.i, false); return; }                       // 값을 안 알려 줌 — 요청 값으로 두되 '확인 안 됨'으로 남김
+      if (e > Math.max(o.e, 1e4 / Q.shutterSlow) * (1 + Q.shutterTol)) {     // 너무 느림 = 번짐이 안 줄어듦
+        my.redo++; console.warn(TAG + ' [셔터] 요청 ' + shutSec(o.e) + ' → 실제 ' + shutSec(e));
+        if (tries < 2) shutSet(my, P, next, tries + 1); else shutAuto(my, '셔터가 안 바뀜, 실제 ' + shutSec(e));
+        return;
+      }
+      if (!shutNear(e, want)) {                                             // 쓸 만하지만 다른 값 — 그 셔터에 맞춰 ISO 다시
+        my.gain = e / o.e;
+        console.log(TAG + ' [셔터] 요청 ' + shutSec(o.e) + ' → 실제 ' + shutSec(e) + ' — ISO를 맞춤');
+        if (tries < 2) { my.redo++; shutSet(my, P, next, tries + 1); return; }
+      }
+      done(e, i > 0 ? i : o.i, true);
+    }
+    function done(e, i, ok) {
+      my.state = 'manual'; my.e = e; my.i = i; my.ask = { exposure: o.e, iso: o.i }; my.checked = ok; my.max = o.max; my.min = o.min;
+      my.log.push([Date.now(), e, i, o.e, o.i]); if (my.log.length > 60) my.log.shift(); shutNote();
       next();
-    }, function (e) { if (my === shut) shutAuto(my, '거절됨 ' + ((e && e.name) || '')); });
+    }
   }
   function shutOpen(s) {
     shut = null; Q.cam.shutter = null; Q.cam.lens = null;
@@ -1969,7 +1997,7 @@ var SHOT360 = (function () {
     var lens = Q.cam.lens = { label: tr.label || '', zoom: cp && cp.zoom ? [cp.zoom.min, cp.zoom.max] : null, all: [] };   // 초광각으로 열리는지 확인용
     try { navigator.mediaDevices.enumerateDevices().then(function (l) { lens.all = l.filter(function (d) { return d.kind === 'videoinput'; }).map(function (d) { return d.label; }); }, function () {}); } catch (e) {}
     if (!(Q.shutter > 0)) return;
-    my = shut = { tr: tr, cp: cp, state: 'meter', log: [], n: 0, timer: null, touched: false };
+    my = shut = { tr: tr, cp: cp, state: 'meter', log: [], n: 0, timer: null, touched: false, gain: 1, redo: 0, lost: 0 };
     if (!cp || !cp.exposureTime || !cp.iso || !(cp.exposureTime.max > 0) || !(cp.iso.max > 0) || (cp.exposureMode || []).indexOf('manual') < 0) { shutAuto(my, '이 기기·브라우저는 셔터 조절 없음'); return; }
     my.caps = { exposure: [cp.exposureTime.min, cp.exposureTime.max], iso: [cp.iso.min, cp.iso.max] };
     var again = function (ms) { my.timer = setTimeout(step, ms); };
@@ -1985,6 +2013,14 @@ var SHOT360 = (function () {
         shutSet(my, st.exposureTime * st.iso, function () { again(500); });
         return;
       }
+      /* (12-29 shutchk) 잡아 둔 셔터가 도중에 풀렸는지 — 풀렸으면 다시 잡고, 세 번 넘게 풀리면 자동으로 */
+      st = shutRead(my);
+      if ((st.exposureMode && st.exposureMode !== 'manual') || (my.checked && st.exposureTime > 0 && !shutNear(st.exposureTime, my.e))) {
+        if (++my.lost > 3) { shutAuto(my, '셔터가 자꾸 풀림'); return; }
+        console.warn(TAG + ' [셔터] 도중에 풀림 — 다시 잡음');
+        shutSet(my, my.P, function () { again(running ? 2000 : 600); });
+        return;
+      }
       /* 도는 동안 밝기가 바뀌면(창문·그늘) ISO로 따라감. 촬영 중에는 2초에 한 번·조금씩만(4K 화면을 읽는 데 드는 시간 때문) */
       var k = Math.pow(my.ref / Math.max(4, y), 2.2), lim = running ? 1.5 : 2.5, wait = running ? 2000 : 600;
       if (y < my.ref * .7 && my.P >= my.max * .98) { if (++my.dark >= 2) { shutAuto(my, '너무 어두움'); return; } again(wait); return; }
@@ -1997,7 +2033,7 @@ var SHOT360 = (function () {
     my.dark = 0; again(900);
   }
   function shutStop() { if (shut && shut.timer) clearTimeout(shut.timer); shut = null; }   // Q.cam.shutter(기록)는 남김
-  function shutText() { var o = Q.cam && Q.cam.shutter; return !o ? '자동' : o.state === 'manual' ? '1/' + Math.round(1e4 / o.exposure) + '초 · ISO ' + o.iso : '자동(' + o.state.replace('auto:', '') + ')'; }
+  function shutText() { var o = Q.cam && Q.cam.shutter; return !o ? '자동' : o.state === 'manual' ? (o.checked ? '실제 ' : '요청 ') + shutSec(o.exposure) + ' · ISO ' + Math.round(o.iso) + (o.checked ? '' : '(실제 값 확인 안 됨)') : '자동(' + o.state.replace('auto:', '') + ')'; }
   function stopCam() { shutStop(); try { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); } catch (e) {} stream = null; }
 
   /* ── 카메라 열기 (2026-10-04 고침: "360 촬영을 켜면 카메라가 안 들어옴") ─────────────────
