@@ -2014,6 +2014,66 @@ var SHOT360 = (function () {
     if (!Q.cam.ok) { Q.cam.ok = true; Q.cam.lastErr = null; showRetry(false); if (!running) setInfo(READY_MSG); }
     return true;
   }
+  /* (2026-12-28 lens) 일반 렌즈로 열기 — 사용자: "광각아닌 일반렌즈 설정도 넣어야"
+     예전엔 "후면 아무거나"(facingMode)로만 열어서 폰이 초광각을 주면 그대로 찍힘. 12-25 의자 영상: 배율 1배인데 영상으로 계산한 긴 변 화각 ≈103°(일반 렌즈는 보통 65~75°).
+     이름으로 고름 — 안드로이드 'camera2 0, facing back' = 번호가 가장 작은 후면이 기본 렌즈 · 아이폰 'Back Camera/후면 카메라'(울트라 와이드·듀얼·트리플·망원은 뒤로).
+     브라우저는 화각을 안 알려 주므로 이름이 틀리는 기기도 있음 → [렌즈 바꾸기]로 직접 고르면 그 렌즈를 이 폰에 기억(자동 고르기보다 먼저).
+     열린 렌즈는 PC용 정보 파일의 cam.lens(label · pick · back)로 확인. 끄기 SHOT360.mainLens=false · 기억 지우기 SHOT360.lensReset() */
+  var LENS_KEY = 'gyeol-360-lens', lensSaved = null, lensTried = false, lensList = [], lensNow = null, lensHow = '', btnLens = null;
+  try { lensSaved = JSON.parse(localStorage.getItem(LENS_KEY) || 'null'); } catch (e) {}
+  function lensStore(v) { lensSaved = v; try { if (v) localStorage.setItem(LENS_KEY, JSON.stringify(v)); else localStorage.removeItem(LENS_KEY); } catch (e) {} }
+  function lensRank(label) {        // 작을수록 일반 렌즈
+    var l = String(label || '').toLowerCase(), m = /camera2?\s*(\d+)/.exec(l), n = m ? Math.min(99, +m[1]) : 0;
+    if (/depth|macro|infrared|truedepth|접사|심도/.test(l)) return 600 + n;
+    if (/ultra|울트라|초광각/.test(l)) return 500 + n;
+    if (/tele|망원/.test(l)) return 400 + n;
+    if (/dual|triple|듀얼|트리플|wide|와이드|광각/.test(l)) return 200 + n;
+    return n;
+  }
+  function lensBacks(list) {
+    return list.filter(function (d) { return d.kind === 'videoinput' && d.deviceId && /back|rear|environment|후면/i.test(d.label || ''); })
+      .map(function (d) { return { id: d.deviceId, label: d.label, rank: lensRank(d.label) }; }).sort(function (a, b) { return a.rank - b.rank; });
+  }
+  function lensAsk(attempt) {       // 이번에 열 조건 — 두 번까지는 고른 렌즈, 그래도 안 되면 예전 순서
+    var c = CAM_TRIES[Math.min(attempt, CAM_TRIES.length - 1)];
+    if (Q.mainLens === false || !lensSaved || !lensSaved.id || attempt > 1 || !c.video || c.video === true) return c;
+    var v = Object.assign({}, c.video); delete v.facingMode; v.deviceId = { exact: lensSaved.id };
+    return { video: v, audio: false, _lens: true };
+  }
+  /* 열린 스트림이 일반 렌즈인지 확인 → 더 맞는 렌즈가 있으면 true(다시 열기). 이름 목록은 권한을 받은 뒤에야 보임 */
+  function lensCheck(s) {
+    var tr = s.getVideoTracks()[0], st = {}, md = navigator.mediaDevices;
+    try { st = tr.getSettings(); } catch (e) {}
+    lensNow = st.deviceId || null; lensHow = lensSaved && lensSaved.id === lensNow ? (lensSaved.manual ? '직접 고름' : '자동') : '기기 기본';
+    if (Q.mainLens === false || !md.enumerateDevices) return Promise.resolve(false);
+    var look = md.enumerateDevices().then(function (l) {
+      lensList = lensBacks(l);
+      if (!lensNow || lensList.length < 2) return false;
+      if (lensSaved && lensSaved.manual && lensSaved.id === lensNow) return false;
+      var best = lensList[0];
+      if (best.id === lensNow) { if (!lensSaved || lensSaved.id !== best.id) lensStore({ id: best.id, label: best.label }); lensHow = '자동'; return false; }
+      if (lensTried) return false;                         // 한 번 바꿔 봤는데 안 되면 받은 렌즈 그대로(되풀이 막기)
+      lensTried = true; lensStore({ id: best.id, label: best.label });
+      console.log(TAG + ' 렌즈 바꿔 열기 — ' + (tr.label || '?') + ' → ' + best.label + ' (끄기 SHOT360.mainLens=false)');
+      return true;
+    }, function () { return false; });
+    return Promise.race([look, new Promise(function (r) { setTimeout(function () { r(false); }, 1500); })]);
+  }
+  function lensNext() {
+    if (running || liteBusy) { toast('촬영 중에는 렌즈를 바꿀 수 없습니다'); return; }
+    if (lensList.length < 2) return;
+    var i = lensList.findIndex(function (d) { return d.id === lensNow; }), n = lensList[(i + 1) % lensList.length];
+    lensStore({ id: n.id, label: n.label, manual: true }); lensTried = true;
+    Q.cam.ok = false; stopCam(); openCam(0);
+    toast('렌즈를 바꿨습니다. 화면이 너무 넓게 보이면 한 번 더 누르세요');
+  }
+  function lensUi() {
+    if (Q.cam.lens) { Q.cam.lens.pick = lensHow; Q.cam.lens.back = lensList.map(function (d) { return d.label; }); }
+    if (btnLens) btnLens.style.display = lensList.length > 1 ? '' : 'none';
+  }
+  Q.lensReset = function () { lensStore(null); lensTried = false; return '기억한 렌즈를 지웠습니다 — 360 촬영을 다시 열면 자동으로 고릅니다'; };
+  Q._lens = { rank: lensRank, backs: lensBacks };
+
   function openCam(attempt) {
     if (!ov) return;
     attempt = attempt || 0;
@@ -2027,8 +2087,22 @@ var SHOT360 = (function () {
     }
     Q.cam.opens++; if (attempt) Q.cam.retries++;
     setInfo('카메라를 여는 중…');
-    md.getUserMedia(CAM_TRIES[Math.min(attempt, CAM_TRIES.length - 1)]).then(function (s) {
-      if (!ov || my !== camSeq) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+    var ask = lensAsk(attempt), askLens = !!ask._lens;
+    md.getUserMedia({ video: ask.video, audio: false }).then(function (s) {
+      var drop = function () { s.getTracks().forEach(function (t) { t.stop(); }); };
+      if (!ov || my !== camSeq) { drop(); return; }
+      lensCheck(s).then(function (sw) {                                     // (12-28 lens)
+        if (!ov || my !== camSeq) { drop(); return; }
+        if (sw) { drop(); setTimeout(function () { if (ov && my === camSeq) openCam(0); }, 250); return; }   // 카메라가 놓일 틈을 주고 일반 렌즈로
+        useCam(s);
+      });
+    }, function (e) {
+      if (!ov || my !== camSeq) return;
+      var n = (e && e.name) || '';
+      if (askLens && (n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError' || n === 'NotFoundError' || n === 'DevicesNotFoundError')) { lensStore(null); openCam(attempt); return; }   // 기억한 렌즈가 없어짐(브라우저가 번호를 바꿈) → 처음부터
+      camError(e, n);
+    });
+    function useCam(s) {
       stopCam();
       stream = s;
       /* (2026-10-25f) 가장 넓게 — 기기가 1배보다 작은 배율(광각)을 주면 그 최솟값으로. 머리가 잘리는 것보다 작게 찍히는 쪽이 살리기 쉬움(작으면 03b 머리 키우기)
@@ -2041,6 +2115,7 @@ var SHOT360 = (function () {
         else s.getVideoTracks().forEach(function (tr) { var st2 = tr.getSettings ? tr.getSettings() : {}; Q.cam.zoom = st2.zoom || 1; }); } catch (e) {}
       try { s.getVideoTracks().forEach(function (t) { t.onended = function () { if (ov && stream === s) camFail('카메라가 끊겼습니다 — [카메라 다시 열기]를 눌러 주세요'); }; }); } catch (e) {}
       try { shutOpen(s); } catch (e) { shut = null; }                        // (12-25 shutter)
+      try { lensUi(); console.log(TAG + ' 렌즈 — ' + ((s.getVideoTracks()[0] || {}).label || '이름 없음') + ' · ' + lensHow + ' · 후면 ' + lensList.length + '개'); } catch (e) {}
       try { vid.srcObject = s; } catch (e) { try { vid.src = URL.createObjectURL(s); } catch (x) {} }
       vid.onloadedmetadata = function () { playVid(); camReady(); };
       vid.onplaying = camReady;
@@ -2056,9 +2131,8 @@ var SHOT360 = (function () {
         if (attempt < 3) { stopCam(); openCam(attempt + 1); }
         else camFail('카메라 영상이 나오지 않습니다 — 다른 앱이 카메라를 쓰고 있지 않은지 확인하고 [카메라 다시 열기]를 눌러 주세요');
       })();
-    }, function (e) {
-      if (!ov || my !== camSeq) return;
-      var n = (e && e.name) || '';
+    }
+    function camError(e, n) {
       if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError') {
         camFail('카메라 권한이 꺼져 있습니다 — 브라우저 주소창의 카메라 권한을 허용한 뒤 [카메라 다시 열기]를 눌러 주세요', e);
       } else if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError' || n === 'ConstraintNotSatisfiedError') {
@@ -2069,7 +2143,7 @@ var SHOT360 = (function () {
         releaseAppCam();
         setTimeout(function () { if (ov && my === camSeq) openCam(attempt + 1); }, 350 + 350 * attempt);
       } else camFail('카메라를 열 수 없습니다 — 다른 앱이나 탭이 카메라를 쓰고 있지 않은지 확인하고 [카메라 다시 열기]를 눌러 주세요', e);
-    });
+    }
   }
   // 덮개가 떠 있는 동안에는 앱의 앞 카메라가 켜지지 않게(켜지는 도중에 360을 누른 경우 포함)
   Q._overlayOpen = function () { return !!ov; };   // initCamera(05) 맨 앞에서 확인
@@ -2084,7 +2158,7 @@ var SHOT360 = (function () {
     if (camGuard) { clearInterval(camGuard); camGuard = null; }
     stopCam(); pickEnd();
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
-    ov = null; vid = null; guideEl = null; guideKind = ''; btnCam = null; tapEl = null; Q.cam.ok = false;
+    ov = null; vid = null; guideEl = null; guideKind = ''; btnCam = null; btnLens = null; lensTried = false; tapEl = null; Q.cam.ok = false;
     // 후면 카메라가 놓일 틈을 주고 앱의 앞 카메라를 다시 켬(바로 켜면 실패하는 기기가 있음) — 실패하면 한 번 더
     var back = function (again) {
       try {
@@ -2128,7 +2202,8 @@ var SHOT360 = (function () {
     btnFlip = btn('좌우 바꾸기', false, function () { userFlip = !userFlip; toast(userFlip ? '좌우를 바꿨어요' : '좌우를 원래대로 했어요'); });
     btnDone = btn('다시 시작', false, start); btnDone.style.display = 'none';   // (2026-10-25) 완료 자리 = 다시 시작(시작 뒤에만 보임)
     btnCam = btn('카메라 다시 열기', true, function () { stopCam(); releaseAppCam(); openCam(0); }); btnCam.style.display = 'none';
-    bar.appendChild(btn('닫기', false, close)); bar.appendChild(btnCam); bar.appendChild(btnStart); bar.appendChild(btnManual); bar.appendChild(btnFlip); bar.appendChild(btnDone);
+    btnLens = btn('렌즈 바꾸기', false, lensNext); btnLens.style.display = 'none';   // (12-28 lens) 후면 렌즈가 둘 이상일 때만 보임
+    bar.appendChild(btn('닫기', false, close)); bar.appendChild(btnCam); bar.appendChild(btnStart); bar.appendChild(btnManual); bar.appendChild(btnFlip); bar.appendChild(btnLens); bar.appendChild(btnDone);
     ov.appendChild(stage); ov.appendChild(bar);
     document.body.appendChild(ov);
     T = targets(); got = {}; cur = 0; drawRing();

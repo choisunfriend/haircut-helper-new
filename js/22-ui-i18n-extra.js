@@ -105,7 +105,7 @@
     '🔄 360° 촬영': '🔄 360° Capture',
     '저장된 360 세트 불러오기 (': 'Load saved 360 set (',
     '내보내기': 'Export', '가져오기': 'Import',
-    '다시 시작': 'Restart', '수동 찍기': 'Manual shot', '좌우 바꾸기': 'Swap left/right', '카메라 다시 열기': 'Retry camera',
+    '다시 시작': 'Restart', '수동 찍기': 'Manual shot', '좌우 바꾸기': 'Swap left/right', '카메라 다시 열기': 'Retry camera', '렌즈 바꾸기': 'Switch lens', '촬영 중에는 렌즈를 바꿀 수 없습니다': 'You can’t switch lenses while recording', '렌즈를 바꿨습니다. 화면이 너무 넓게 보이면 한 번 더 누르세요': 'Lens switched. If the view looks too wide, tap again',
     '화면을 눌러 카메라 켜기': 'Tap to start the camera',
     '카메라를 여는 중…': 'Opening the camera…',
     '손님 정면에 서서 [시작]을 누르세요. 폰은 세워서 머리를 향하게.': 'Stand in front of the client and press [Start]. Hold the phone upright, pointed at the head.',
