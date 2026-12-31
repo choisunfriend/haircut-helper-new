@@ -18,7 +18,7 @@ var GNM_EAR = (function () {
     on: true, size: 1, dy: 0, dz: 0,         // 크기 배 · 위(+)/앞(+) 옮기기 cm
     shade: 0.42,                             // 귓속 어둡게
     sink: 0.12,                              // 테두리를 두상에 묻는 깊이 cm
-    coverFrac: 0.25, minOut: 0.12, under: 0.15   // 이만큼 덮이면 눕힘 · 최소 나옴 비 · 머리카락 겉면보다 안쪽 cm
+    coverFrac: 0.25, minOut: 0.75, under: 0.15   // 이만큼 덮이면 눕힘 · 최소 나옴 비(2026-12-31 0.12 → 0.75: 귀가 두상에 납작하게 붙었음) · 머리카락 겉면보다 안쪽 cm
   }, window.GNM_EAR || {});
   S.rim = D.r;
   var ST = S.stats = { s: 0, L: null, R: null, err: null }, cur = null;
@@ -92,16 +92,18 @@ var GNM_EAR = (function () {
           if (x > 0 && y >= y0 && y <= y1 && z >= z0 && z <= z1) G[Math.floor((y - y0) / cell) * gw + Math.floor((z - z0) / cell)].push(x);
         }
       });
-      var room = [], tot = 0;
+      var room = [], tot = 0, behind = 0;
       for (i = 0; i < e.y.length; i++) {
         if (e.out[i] < 0.5 * s) continue; tot++;
         var c = G[Math.floor((e.y[i] - y0) / cell) * gw + Math.floor((e.z[i] - z0) / cell)]; if (c.length < 8) continue;
         if (!c.sorted) { c.sort(function (p, q) { return p - q; }); c.sorted = 1; }
-        room.push((c[c.length * 0.8 | 0] - S.under * s - e.base[i]) / e.out[i]);
+        var q = (c[c.length * 0.8 | 0] - S.under * s - e.base[i]) / e.out[i];
+        if (q < S.minOut) { behind++; continue; }                  // 머리카락이 귀보다 안쪽 = 귀 뒤로 넘어간 머리 — 덮은 것이 아님(2026-12-31)
+        room.push(q);
       }
       var cov = tot ? room.length / tot : 0, f = 1;
       if (cov >= S.coverFrac) { room.sort(function (p, q) { return p - q; }); f = Math.max(S.minOut, Math.min(1, room[room.length * 0.2 | 0])); }
-      place(e, f); ST[e.side > 0 ? 'R' : 'L'] = { cover: cov, out: f };
+      place(e, f); ST[e.side > 0 ? 'R' : 'L'] = { cover: cov, behind: tot ? behind / tot : 0, out: f };
     });
     console.log(TAG + ' ' + S.lines().join(' · '));
   };
@@ -112,7 +114,7 @@ var GNM_EAR = (function () {
   S.show = function (v) { if (cur) cur.ears.forEach(function (e) { e.mesh.visible = v !== false; }); };
   S.lines = function () {
     var out = [S.on ? '켜짐(평균 귀)' : '꺼짐'];
-    ['R', 'L'].forEach(function (k) { var q = ST[k]; if (q) out.push((k === 'R' ? '+x' : '−x') + ' 머리카락에 덮인 비율 ' + Math.round(q.cover * 100) + '% · 나온 정도 ×' + q.out.toFixed(2)); });
+    ['R', 'L'].forEach(function (k) { var q = ST[k]; if (q) out.push((k === 'R' ? '+x' : '−x') + ' 머리카락에 덮인 비율 ' + Math.round(q.cover * 100) + '% · 귀 뒤로 지나감 ' + Math.round(q.behind * 100) + '% · 나온 정도 ×' + q.out.toFixed(2)); });
     if (ST.err) out.push('오류 ' + ST.err);
     return out;
   };
