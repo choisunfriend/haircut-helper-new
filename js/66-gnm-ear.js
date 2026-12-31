@@ -20,11 +20,19 @@ var GNM_EAR = (function () {
     sink: 0.12,                              // 테두리를 두상에 묻는 깊이 cm
     coverFrac: 0.25, minOut: 0.12, under: 0.15   // 이만큼 덮이면 눕힘 · 최소 나옴 비 · 머리카락 겉면보다 안쪽 cm
   }, window.GNM_EAR || {});
+  S.rim = D.r;
   var ST = S.stats = { s: 0, L: null, R: null, err: null }, cur = null;
 
-  function surfX(y, z, E, T) {
-    var q = 1 - y * y / (E.b * E.b) - z * z / (E.c * E.c), x = E.a * Math.sqrt(Math.max(0.02, q));
-    return T ? x * GNM_SKULL.kAt(x, y, z, T) : x;
+  /* 높이 y·앞뒤 z에서 그 쪽(side) 두상 면까지의 가로 거리. (2026-12-31) 두상이 손님 사진(69)대로 좌우가 다르게 깎이므로 그 쪽 굴곡을 씀 —
+     예전엔 두 귀 다 +x 굴곡을 썼고, x에만 비를 곱해서 두상이 들어간 쪽 귀가 떠 있었음 */
+  function surfX(y, z, E, T, side) {
+    var yz = y * y / (E.b * E.b) + z * z / (E.c * E.c), x0 = E.a * Math.sqrt(Math.max(0.02, 1 - yz));
+    if (!T) return x0;
+    var inside = function (x) { return Math.sqrt(x * x / (E.a * E.a) + yz) < GNM_SKULL.kAt(side * x, y, z, T); };
+    var st = E.a / 50, hi = E.a * 1.6, lo = hi - st; while (lo > 0 && !inside(lo)) { hi = lo; lo -= st; }   // 바깥에서 들어오며 처음 만나는 면
+    if (lo <= 0) return E.a * Math.sqrt(0.02);
+    for (var i = 0; i < 16; i++) { var m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
+    return lo;
   }
   function place(e, f) {
     var P = e.mesh.geometry.attributes.position, n = e.out.length;
@@ -45,7 +53,7 @@ var GNM_EAR = (function () {
       for (i = 0; i < hp.count; i++) { var hx = hp.getX(i) * E.a, hy = hp.getY(i) * E.b, hz = hp.getZ(i) * E.c; if (hx * side > 0.6 * E.a && hy < 0.15 * E.b && hy > -0.75 * E.b && Math.abs(hz) < 0.6 * E.c) near.push(i, hy, hz); }
       for (i = 0; i < n; i++) {
         var o = D.p[i * 3] / 100, y = (D.p[i * 3 + 1] / 100 + S.dy) * s, z = (D.p[i * 3 + 2] / 100 + S.dz) * s;
-        e.y[i] = y; e.z[i] = z; e.base[i] = surfX(y, z, E, T);
+        e.y[i] = y; e.z[i] = z; e.base[i] = surfX(y, z, E, T, side);
         e.out[i] = (rim[i] ? Math.min(o, 0) - S.sink * 2 : o - S.sink * Math.max(0, 1 - o)) * s;
         var r = mc.r, g = mc.g, b = mc.b;
         if (hc && near.length) {                                   // 밑 두피면의 색 — 가까운 정점들의 거리 가중
