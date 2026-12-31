@@ -18,7 +18,7 @@ var HEAD_SHAPE = (function () {
     minViews: 3,
     core: 0.035,                    // 머리 가장자리(살과 섞이는 자리)를 폭의 이만큼 빼고 결을 잼
     yawSpan: 12, tiltSpan: 4, prior: 10, priorTilt: 6, minPts: 150, minRawPx: 39, minGain: 0.05, faceWorse: 1.5,
-    maxLW: 1.12,
+    maxLW: 0,                       // (2026-12-31) 끔 — 1.12가 둥근 뒤통수를 평면으로 잘랐음(실사 9.8cm 벽 ↔ 원래 12.4cm 둥긂). 경계 = 사진 조각을 구부려 이은 겉면 그대로. 예전 동작 HEAD_SHAPE.maxLW=1.12
     kFront: 1.25, kBack: 0.85, kSide: 0.85, sdK: 0.15, sdB: 0.3, shapePrior: 0.03,
     warnMiss: 0.115, dropMiss: 0.14, lowOri: 0.6, wideSpan: 36, moveCost: 0.006, rescueGain: 0.15, rescueOri: 0.75, exclude: [],   // 헐로 하는 확인(아래 H.check)
     axisWarn: 15, axisSharp: 1.3,
