@@ -47,8 +47,7 @@ var HAIR_CAM_FIT = (function () {
     pair: 'lock',
     test: true, testVert: true,   // (12-08d) 사용자: "배율말고 세로까지 풀면 어떨지" — 시험에서 세로도 풂(배율은 고정) · 세로 고정 HAIR_CAM_FIT.testVert=false
     gainMin: 0.2, faceWorse: 1, faceGain: 0.3, hairWorse: 0.5, halfRoll: 5, halfPitch: 4,
-    /* (2026-12-30 조합) 사용자: "머리끼리 맞추는 부분에서 오류가 커서 … 얼굴맞춤과 머리맞춤을 조합하게" — 머리는 68 HAIR_VOTE(윤곽 두상 위 칸 투표 +
-       가짜 기준선)를 넘은 것만 얼굴 점과 같이 풂. 못 넘은 사진은 얼굴 맞춤(1차) 그대로. 켜져 있으면 아래 test·pair·hairOnly·무늬 점은 안 씀. 예전 HAIR_CAM_FIT.combo=false */
+    /* (2026-12-31) 2차 = 69 HEAD_SHAPE(조각을 입체로 이은 두상 위에서 결 방향·음영). 켜져 있으면 위 test·pair·hairOnly·무늬 점은 안 씀. 예전 HAIR_CAM_FIT.combo=false */
     combo: true,
     delta: {}, last: {}
   }, W.HAIR_CAM_FIT || {});
@@ -372,7 +371,7 @@ var HAIR_CAM_FIT = (function () {
     Object.keys(views).forEach(function (k) { var V = views[k]; if (V && V.Rb) F.cams[k] = { R: V.Rb.slice ? V.Rb.slice() : V.Rb, cx: V.cx, crownY: V.crownY, s: V.s, sy: V.sy }; });
   }
   F.refine = function (views, yTop, CY, E) {
-    F.last = {}; F._shape = null; F.checkShots();
+    F.last = {}; F._shape = null; if (typeof HEAD_SHAPE !== 'undefined') HEAD_SHAPE.exclude = []; F.checkShots();
     if (F.extra && F.use.pose) { try { F.prefetchPose(); } catch (e) { /* 무시 */ } }   // 다음 3D 대비(지금 것은 이미 재 둔 것을 씀)
     snapCams(views, yTop, CY);   // 1차 카메라 — 2차가 중간에 그만둬도 얼굴 삼각측량은 이 카메라로(예전 손님 카메라가 남지 않게 매번 새로)
     if (!F.on || typeof composeRotationZYX !== 'function') { FALLBACK.hit('카메라', '2차 맞춤 꺼짐', 'HAIR_CAM_FIT.on=false 또는 회전 함수 없음 → 얼굴 측면보정(삼각측량)도 못 함'); return; }
@@ -454,6 +453,8 @@ var HAIR_CAM_FIT = (function () {
       var small = rawB.ka * rawB.k < 0.75 || rawA.ka * rawA.k < 0.75;
       var hair = (small || useCombo()) ? { src: [], dst: [], y: [], cand: 0 } : matches(A, B0, rawA, rawB, smpA, smpB, E, yTop, CY);
       var rec = { n: hair.src.length, cand: hair.cand, faceOnly: small };
+      /* (2026-12-31) 머리 결 2차는 확대 배율이 아니라 <b>원본에 찍힌 머리 크기</b>로 판단 — 머리를 키워 분석한 사진(원본 머리 폭 240px 등)에서도 돎 */
+      if (useCombo() && hsOpen() && Math.min(F._hsU / B0.s * rawB.ka * rawB.k, F._hsU / A.s * rawA.ka * rawA.k) >= HEAD_SHAPE.minRawPx) { fitCombo(n, V, B0, rawB, smpB, face, rec); return; }
       if (small && face && F.faceOnly) {
         var pF = fit(A, B0, hair, face, yTop, CY), B1f = camWith(B0, pF);
         var f0s = median(perpRes(A, B0, face.src, face.dst, yTop, CY, new Float64Array(face.src.length))), f1s = median(perpRes(A, B1f, face.src, face.dst, yTop, CY, new Float64Array(face.src.length)));
@@ -545,26 +546,48 @@ var HAIR_CAM_FIT = (function () {
       if (!use) return;
       commit(n, V, p);
     }
-    /* (2026-12-30 조합) 얼굴 + 머리(투표 통과한 칸만). 안 넣어도 Δ0으로 확정 — 두 옆 사진 모두 얼굴 기준에 서 있고 Δ가 작게 묶여 있어 짝 묶기가 필요 없음 */
-    function useCombo() { return F.combo !== false && typeof HAIR_VOTE !== 'undefined' && !!HAIR_VOTE.solve; }
-    function comboShape() {
+    /* (2026-12-31) 2차 맞춤 = 69 HEAD_SHAPE.fit — 1차(얼굴) 각도 근처에서 머리 조각을 입체로 이어 보고 결 방향·음영이 가장 잘 맞는 각도로. 12-30 칸 투표(68)는 뺌 */
+    function useCombo() { return F.combo !== false && typeof HEAD_SHAPE !== 'undefined' && HEAD_SHAPE.on && HEAD_SHAPE.useFit !== false; }
+    function hsView(k) {
+      var V = views[k], c = { R: V.Rb, cx: V.cx, crownY: V.crownY, s: V.s, sy: V.sy }, smp = V.maskInf && getViewMaskSampler(k); if (!smp) return null;
+      return { name: k, cam: HEAD_SHAPE.toPersp(c, !!lmPx(k), yTop, CY, F._hsU), smp: smp, iw: V.maskInf.w, ih: V.maskInf.h, raw: rawOf(k) };
+    }
+    function hsOpen() {
       if (F._shape) return F._shape;
-      var L = ['front', 'left', 'right', 'back'].filter(function (k) { return views[k] && views[k].Rb && views[k].maskInf; }).map(function (k) { var V = views[k]; return { name: k, cam: { R: V.Rb, cx: V.cx, crownY: V.crownY, s: V.s, sy: V.sy }, smp: getViewMaskSampler(k), iw: V.maskInf.w, ih: V.maskInf.h, face: !!lmPx(k) }; }).filter(function (v) { return v.smp; });
-      return (F._shape = HAIR_VOTE.shape(L, yTop, CY, E));
+      var four = ['front', 'left', 'right', 'back'].filter(function (k) { return views[k] && views[k].Rb && views[k].maskInf; });
+      F._hsU = HEAD_SHAPE.sizeOf(four.map(function (k) { var V = views[k]; return { cam: { R: V.Rb, cx: V.cx, crownY: V.crownY, s: V.s, sy: V.sy }, smp: getViewMaskSampler(k), iw: V.maskInf.w, ih: V.maskInf.h }; }).filter(function (v) { return v.smp; }), yTop, CY);
+      return (F._shape = HEAD_SHAPE.open(four.map(hsView).filter(Boolean), yTop, CY, bil));
+    }
+    /* (2026-12-31) 헐로 각도 확인 — 사용자: "확실히 틀린 경우를 제외할 수 있을거고, 그러면 얼굴각도의 확인에도 도움이 될거야". 의심되면 넓게 다시 찾고, 그래도 확실히 틀리면 헐에서 뺌 */
+    function verify(n, V, S, yawFixed, B1, face, med, rec) {
+      var c = HEAD_SHAPE.verify === false ? null : HEAD_SHAPE.check(S, refN, n), pc = function (k) { return '머리가 살·벽에 떨어진 비율 ' + Math.round(100 * k.miss) + '%' + (k.ori != null ? ' · 결 ' + k.ori.toFixed(2) : ''); }; if (!c) return;
+      rec.check = c; var x = HEAD_SHAPE.exclude, i = x.indexOf(n); if (i >= 0) x.splice(i, 1);
+      if (c.state === 'ok') { rows.push('  ' + n + ' [헐로 확인] 모순 없음 — ' + pc(c)); return; }
+      var q = HEAD_SHAPE.rescue(S, refN, n, yawFixed), f0 = med(B1), f1 = q ? med(camWith(B1, q.p)) : 0;
+      if (q && (!face || f1 <= f0 + HEAD_SHAPE.faceWorse)) { applyTo(n, V, q.p); HEAD_SHAPE.setAngle(S, n, q.p); rec.check = q.check; rec.rescued = q.p; rows.push('  ' + n + ' [헐로 확인] ⚠ 의심(' + pc(c) + ') → 다시 맞춤 Δyaw ' + q.p[0].toFixed(0) + '° Δpitch ' + q.p[1].toFixed(0) + '° Δroll ' + q.p[2].toFixed(0) + '° → ' + pc(q.check)); return; }
+      if (c.state === 'bad') { x.push(n); FALLBACK.hit('카메라', n + ' 각도가 확실히 안 맞음', '머리가 다른 사진의 살·벽에 떨어짐 → 머리카락 겉면 만들 때 뺌(다시 찍기 권함)'); }
+      rows.push('  ' + n + ' [헐로 확인] ⚠ ' + (c.state === 'bad' ? '<b>확실히 틀림 — 겉면에서 뺌</b>' : '의심스러움(그대로 씀)') + ' — ' + pc(c) + (q ? ' · 다시 맞춘 각도는 얼굴 점과 안 맞아 안 씀' : ''));
     }
     function fitCombo(n, V, B0, rawB, smpB, face, rec) {
-      var yawFixed = false; try { yawFixed = HAIR_VOTE.sensorYaw !== false && typeof VIEWS360 !== 'undefined' && !!VIEWS360.sensorYaw && VIEWS360.sensorYaw(n) != null; } catch (e) { /* 센서 없음 */ }
-      var cmU = 19, r = null, sg = function (v) { return (v >= 0 ? '+' : '') + v.toFixed(1); }, pc = function (v) { return Math.round(100 * v) + '%'; };
-      try { cmU = (typeof modelCmPerUnit === 'function' && modelCmPerUnit()) || 19; } catch (e) { /* 기본값 */ }
-      try { r = HAIR_VOTE.solve({ A: A, B0: B0, rawA: rawA, rawB: rawB, smpA: smpA, smpB: smpB, face: face, faceA: !!lA, faceB: !!lmPx(n), yTop: yTop, CY: CY, shape: comboShape(), yawFixed: yawFixed, cmPerUnit: cmU, proj: proj, bil: bil, camWith: camWith, perpRes: perpRes, median: median }); }
-      catch (e) { FALLBACK.err('59 얼굴+머리 조합 맞춤 (' + n + ')', e); }
-      if (!r) { F.last[n] = Object.assign(rec, { combo: null, used: false }); rows.push('  ' + n + ': 조합 맞춤 오류 → 얼굴 맞춤 그대로'); return; }
+      var yawFixed = false; try { yawFixed = HEAD_SHAPE.sensorYaw !== false && typeof VIEWS360 !== 'undefined' && !!VIEWS360.sensorYaw && VIEWS360.sensorYaw(n) != null; } catch (e) { /* 센서 없음 */ }
+      var r = null, S = null, sg = function (v) { return (v >= 0 ? '+' : '') + v.toFixed(1); }, med = function (B) { return face ? median(perpRes(A, B, face.src, face.dst, yTop, CY, new Float64Array(face.src.length))) : 0; };
+      try {
+        S = hsOpen(); if (S && !S.P[n]) { var hv = hsView(n); if (hv) HEAD_SHAPE.add(S, hv); }
+        r = HEAD_SHAPE.fit(S, refN, n, yawFixed);
+      } catch (e) { FALLBACK.err('59 머리 결 2차 맞춤 (' + n + ')', e); }
+      if (!r) { F.last[n] = Object.assign(rec, { combo: null, used: false }); rows.push('  ' + n + ': 2차 맞춤 오류 → 얼굴 맞춤 그대로'); return; }
+      var f0 = med(B0), f1 = r.p ? med(camWith(B0, r.p)) : f0;
+      if (r.ok && f1 > f0 + HEAD_SHAPE.faceWorse) {   // 얼굴이 나빠지면 허용치까지만 돌림
+        var k = 1; while (k > 0.2 && med(camWith(B0, r.p.map(function (v) { return v * k; }))) > f0 + HEAD_SHAPE.faceWorse) k -= 0.1;
+        if (k <= 0.2) { r.ok = false; r.why = '얼굴이 나빠짐'; } else { r.p = r.p.map(function (v) { return v * k; }); f1 = med(camWith(B0, r.p)); r.cut = k; }
+      }
       var use = r.ok && F.apply;
-      F.last[n] = Object.assign(rec, { combo: r, n: r.hair ? r.hair.src.length : 0, cand: r.cells, p: r.p, h0: r.h0, h1: r.h1, f0: r.f0, f1: r.f1, used: use }); HAIR_VOTE.last[n] = r;
-      rows.push('  ' + n + ' [얼굴+머리 조합 · ' + r.shape + (yawFixed ? ' · yaw 센서 고정' : '') + ']: 칸 일치 ' + pc(r.rate) + '(칸 ' + r.cells + ') vs 가짜 최고 ' + pc(r.fake) + (r.p ? ' · 재확인 ' + pc(r.check) + '(가짜 ' + pc(r.checkFake) + ') · 약한 쪽 절반 ' + pc(r.half)
-        + ' · Δyaw ' + sg(r.p[0]) + '° Δpitch ' + sg(r.p[1]) + '° Δroll ' + sg(r.p[2]) + '° 세로 ' + sg(r.p[4]) + 'px · 어긋남 머리 ' + r.h0.toFixed(1) + '→' + r.h1.toFixed(1) + 'px' + (face ? ' · 얼굴 ' + r.f0.toFixed(1) + '→' + r.f1.toFixed(1) + 'px' : ' · 얼굴 점 없음') : '')
-        + ' → ' + (use ? '<b>얼굴+머리 적용</b>' : r.ok ? '재기만(apply=false)' : '얼굴 맞춤만(' + r.why + ')') + ' · ' + r.ms + 'ms');
-      if (use) applyTo(n, V, r.p);
+      F.last[n] = Object.assign(rec, { combo: r, n: r.after ? r.after.n : 0, p: r.p, f0: f0, f1: f1, used: use });
+      rows.push('  ' + n + ' [머리 결 2차' + (yawFixed ? ' · yaw 센서 고정' : '') + ']: ' + (r.before && r.after ? '겹친 점 ' + r.after.n + ' · 결 방향 ' + r.before.ori.toFixed(2) + '→' + r.after.ori.toFixed(2) + ' · 음영 ' + r.before.sh.toFixed(2) + '→' + r.after.sh.toFixed(2) + ' · Δyaw ' + sg(r.p[0]) + '° Δpitch ' + sg(r.p[1]) + '° Δroll ' + sg(r.p[2]) + '°' + (r.cut ? '(얼굴 때문에 ' + Math.round(100 * r.cut) + '%만)' : '') + (face ? ' · 얼굴 ' + f0.toFixed(1) + '→' + f1.toFixed(1) + 'px' : '') : '')
+        + ' → ' + (use ? '<b>적용</b>' : r.ok ? '재기만(apply=false)' : '1차 그대로(' + r.why + ')') + ' · ' + (r.ms || 0) + 'ms');
+      if (use) { applyTo(n, V, r.p); if (S) HEAD_SHAPE.setAngle(S, n, r.p); }
+      try { verify(n, V, S, yawFixed, use ? camWith(B0, r.p) : B0, face, med, rec); } catch (e) { FALLBACK.err('59 헐로 각도 확인 (' + n + ')', e); }
+      // 360 추가 사진도 남겨 둠 — 다음 사진의 기준(이웃)이 됨
     }
     // 좌·우는 짝 판단이 끝날 때까지 보류 — 나머지(360 쌍)는 바로 넣음
     function commit(n, V, p) {
@@ -642,4 +665,4 @@ var HAIR_CAM_FIT = (function () {
   return F;
 })();
 window.HAIR_CAM_FIT = HAIR_CAM_FIT;
-console.log('[헤어 2차 맞춤] 설치(12-30' + (HAIR_CAM_FIT.combo !== false ? ' · 얼굴+머리 조합: 68 칸 투표 통과분만' : HAIR_CAM_FIT.test ? ' · 시험: 회전 제한 없음 · 세로 ' + (HAIR_CAM_FIT.testVert ? '풂' : '고정') + ' · 배율 고정' : '') + ') — 얼굴 1차 맞춤 위에 머리 무늬(원본 36px 조각)+얼굴 점으로 옆 카메라 롤·피치·yaw·배율·세로 미세 조정 · 얼굴까지 같은 카메라 · 끄기 HAIR_CAM_FIT.on=false');
+console.log('[헤어 2차 맞춤] 설치(12-31' + (HAIR_CAM_FIT.combo !== false ? ' · 머리 결 2차: 69 머리형' : HAIR_CAM_FIT.test ? ' · 시험: 회전 제한 없음 · 세로 ' + (HAIR_CAM_FIT.testVert ? '풂' : '고정') + ' · 배율 고정' : '') + ') — 얼굴 1차 맞춤 위에 머리 무늬(원본 36px 조각)+얼굴 점으로 옆 카메라 롤·피치·yaw·배율·세로 미세 조정 · 얼굴까지 같은 카메라 · 끄기 HAIR_CAM_FIT.on=false');

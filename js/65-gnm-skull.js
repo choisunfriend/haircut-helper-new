@@ -21,6 +21,7 @@ var GNM_SKULL = (function () {
     on: true, ratio: true, shape: true,
     trust: 0.65,          // 얼굴 비를 얼마나 믿을지(랜드마크 오차 몫을 뺌) · 0 = 평균 머리
     qMin: 0.56, qMax: 0.76,
+    photo: true, photoTrust: 0.8, photoMax: 0.12, photoSmooth: 5,
     gap: 0.012,           // 두상이 사진 머리 겉면보다 최소 이만큼 안쪽(반지름 비)
     outDefault: 1.35      // 헤어 변형이 0이 되는 반지름 비 — 머리 자료가 없는 방향
   }, W.GNM_SKULL || {});
@@ -85,20 +86,41 @@ var GNM_SKULL = (function () {
     var e = getDisplaySkullEllipsoid(); if (!e || !(e.a > 0 && e.b > 0 && e.c > 0)) return null;
     return { a: e.a, b: e.b, c: e.c, CY: typeof SCALP_CENTER_Y !== 'undefined' && isFinite(SCALP_CENTER_Y) ? +SCALP_CENTER_Y : 0.15 };
   }
+  /* (2026-12-31) 사용자: "직모 형태는 두상형태를 반영하지, 펌도 대체적인 윤곽은 두상형태를 반영하고"
+     크기는 GNM(얼굴 자) 그대로 두고, <b>위에서 본 모양</b>(앞이 좁고 뒤가 넓은 정도)만 사진으로 이은 머리카락 겉면(69)에서 가져옴.
+     높이마다 한 바퀴 평균으로 나눠서 씀 → 윗머리가 길고 옆이 짧은 것 같은 길이 차는 두상에 안 들어감. 좌우는 평균(가르마·쏠림은 두상이 아님) · 크게 부드럽게 · ±photoMax 안.
+     끄기 GNM_SKULL.photo=false */
+  function photoShape(E, K0) {
+    if (!S.photo || typeof HEAD_SHAPE === 'undefined' || !HEAD_SHAPE.cur) return null;
+    var A = new Float32Array(NT * NP).fill(1), i, j, n;
+    for (j = 0; j < NP; j++) {
+      var p = j / (NP - 1) * PMAX, el = 90 - p * 180 / Math.PI; if (el < -12 || el > 78) continue; var row = [], m = 0;
+      for (i = 0; i < NT; i++) { var t = i / NT * 2 * Math.PI, y = Math.cos(p), z = Math.sin(p) * Math.cos(t), x = Math.sin(p) * Math.sin(t), r = K0[j * NT + i] / Math.sqrt(x * x / (E.a * E.a) + y * y / (E.b * E.b) + z * z / (E.c * E.c)), h = HEAD_SHAPE.reach(x, y, z); if (!(h > 0)) { row = null; break; } row.push(h / r); m += h / r; }
+      if (!row) continue; m /= NT; for (i = 0; i < NT; i++) A[j * NT + i] = (row[i] + row[(NT - i) % NT]) / 2 / m;
+    }
+    for (n = 0; n < S.photoSmooth; n++) A = blur(A);
+    for (i = 0; i < A.length; i++) A[i] = 1 + Math.max(-S.photoMax, Math.min(S.photoMax, S.photoTrust * (A[i] - 1)));
+    return A;
+  }
   /* 손님별 굴곡 표 — 같은 손님·같은 두상이면 다시 안 만듦 */
   function table() {
     var E = env(); if (!E) return null;
     var ph = null; try { ph = state._hair3Dneutral; } catch (e) {}
     if (ph && (ph.mannequin || !ph.strands)) ph = null;
-    var key = E.a.toFixed(5) + E.b.toFixed(5) + E.c.toFixed(5) + S.gap;
+    var key = E.a.toFixed(5) + E.b.toFixed(5) + E.c.toFixed(5) + S.gap + (typeof HEAD_SHAPE !== 'undefined' && HEAD_SHAPE.cur ? 'hs' + HEAD_SHAPE.ver : '');
     if (cache && cache.key === key && cache.ph === ph) return cache;
     var K = new Float32Array(NT * NP), lim = 0, O = null, i, j;
     if (ph) O = outer(function (f) { for (var s = 0; s < ph.strands.length; s++) { var p = ph.strands[s].pts; if (p) for (var q = 0; q < p.length; q++) f(p[q].x, p[q].y, p[q].z); } }, E);
+    var K0 = new Float32Array(NT * NP).fill(1);
+    for (j = 0; j < NP; j++) for (i = 0; i < NT; i++) K0[j * NT + i] = rawK((i > NT / 2 ? i - NT : i) / NT * 2 * Math.PI, j / (NP - 1) * PMAX);
+    var PS = photoShape(E, K0); ST.photo = PS ? [PS[Math.round(0.42 * (NP - 1)) * NT], PS[Math.round(0.42 * (NP - 1)) * NT + NT / 4], PS[Math.round(0.42 * (NP - 1)) * NT + Math.round(0.39 * NT)], PS[Math.round(0.42 * (NP - 1)) * NT + NT / 2]] : null;
     for (j = 0; j < NP; j++) for (i = 0; i < NT; i++) {
       var t = (i > NT / 2 ? i - NT : i) / NT * 2 * Math.PI, p = j / (NP - 1) * PMAX;
       var y = Math.cos(p), z = Math.sin(p) * Math.cos(t), x = Math.sin(p) * Math.sin(t), r = 1 / Math.sqrt(x * x / (E.a * E.a) + y * y / (E.b * E.b) + z * z / (E.c * E.c));
-      var k = 1 + (rawK(t, p) - 1) * hairSide(y * r / E.b, z * r / E.c), o = O ? O[j * NT + i] : 0;
+      var k = 1 + (rawK(t, p) * (PS ? PS[j * NT + i] : 1) - 1) * hairSide(y * r / E.b, z * r / E.c), o = O ? O[j * NT + i] : 0;
       if (o && k > 1 && k > o - S.gap) { k = Math.max(1, o - S.gap); lim++; }     // 사진이 본 머리 겉면보다 두상이 나올 수는 없음
+      if (typeof HEAD_SHAPE !== 'undefined' && HEAD_SHAPE.cur) {   // (2026-12-31) 손님 사진으로 이은 두상(69)보다 밖으로 못 나옴 — 앞이 좁은 머리에서 두상이 머리카락을 뚫지 않게
+        var hr = HEAD_SHAPE.reach(x, y, z) / r - S.gap - 0.01; if (y > -0.2 && k > hr) { k = Math.max(0.6, hr); lim++; } }
       K[j * NT + i] = k;
     }
     K = blur(K);
@@ -145,6 +167,9 @@ var GNM_SKULL = (function () {
           var k = S.kAt(x, y, z, C); if (Math.abs(k - 1) < 1e-4) continue;
           var ou = Math.max(look(O, Math.atan2(x, z), Math.acos(Math.max(-1, Math.min(1, y / Math.sqrt(x * x + y * y + z * z))))), k + 0.02, 1.02);
           if (rho >= ou) continue;
+          if (k < 1 && rho <= 1) {   // 안으로 들어간 두상: 뿌리만 두상까지 따라가고, 13c가 이미 더 안쪽에 올린 점은 그대로
+            if (rho <= k) continue; var m1 = k / rho; a[i] = x * m1; a[i + 1] = y * m1 + E.CY; a[i + 2] = z * m1; moved++; continue;
+          }
           var m = rho <= 1 ? k : (k + (rho - 1) / (ou - 1) * (ou - k)) / rho;
           a[i] = x * m; a[i + 1] = y * m + E.CY; a[i + 2] = z * m; moved++;
         }
@@ -164,6 +189,7 @@ var GNM_SKULL = (function () {
     var r = ST.ratios, out = [S.on ? '켜짐' : '꺼짐'];
     if (r) out.push('얼굴 폭/길이 ' + r.q.toFixed(3) + '(평균 ' + D.q0 + ')', '폭 = 얼굴×' + r.a.toFixed(3) + ' · 눈→정수리 = 눈→턱×' + r.b.toFixed(3) + ' · 깊이 = 폭×' + (r.c / r.a).toFixed(3));
     if (ST.kMax != null) out.push('굴곡 최대 ' + (ST.kMax * 100).toFixed(1) + '% · 사진 머리에 맞춰 줄인 칸 ' + ST.limited);
+    if (ST.photo) out.push('사진 모양 반영 앞 ' + ST.photo.map(function (v) { return (v >= 1 ? '+' : '') + ((v - 1) * 100).toFixed(0) + '%'; }).join(' · 옆 ').replace(/ · 옆 ([^·]*) · 옆 ([^·]*)$/, ' · 뒤모서리 $1 · 뒤 $2'));
     if (ST.moved) out.push('헤어 점 ' + ST.moved + '개 · ' + ST.hairMs + 'ms');
     if (ST.err) out.push('오류 ' + ST.err);
     return out;
