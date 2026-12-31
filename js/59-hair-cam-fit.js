@@ -132,15 +132,11 @@ var HAIR_CAM_FIT = (function () {
     var bA = [A.R[6], A.R[7], A.R[8]], bB = [B.R[6], B.R[7], B.R[8]];
     for (var py = 0; py < A.ih; py += F.gridPx) for (var px = 0; px < A.iw; px += F.gridPx) {
       if (!(smpA.at(px, py) > 0)) continue;
-      // 두피 타원 앞면 깊이(시작점만 — 탐색 ±search px가 덮음)
+      // 두상 앞면 깊이(시작점만 — 탐색 ±search px가 덮음)
       var lx = (px - A.cx) * A.s, ly = yTop - CY - (py - A.crownY) * A.sy, R = A.R;
       var O = [lx * R[0] + ly * R[3], lx * R[1] + ly * R[4], lx * R[2] + ly * R[5]];
-      var qa = bA[0] * bA[0] / (E.a * E.a) + bA[1] * bA[1] / (E.b * E.b) + bA[2] * bA[2] / (E.c * E.c);
-      var qb = 2 * (O[0] * bA[0] / (E.a * E.a) + O[1] * bA[1] / (E.b * E.b) + O[2] * bA[2] / (E.c * E.c));
-      var qc = O[0] * O[0] / (E.a * E.a) + O[1] * O[1] / (E.b * E.b) + O[2] * O[2] / (E.c * E.c) - 1, D = qb * qb - 4 * qa * qc;
-      if (D < 0) continue;
-      var t = (-qb + Math.sqrt(D)) / (2 * qa), X = O[0] + t * bA[0], Yw = O[1] + t * bA[1], Z = O[2] + t * bA[2];
-      var nx = X / (E.a * E.a), ny = Yw / (E.b * E.b), nz = Z / (E.c * E.c), nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+      var H = GNM_SKULL.rayFront(E, O, bA); if (!H) continue;   // (2026-12-31) 타원 → GNM 두상 면(65)
+      var t = H.t, X = H.x, Yw = H.y, Z = H.z, nx = H.nx, ny = H.ny, nz = H.nz;
       if (nx * bA[0] + ny * bA[1] + nz * bA[2] < 0.3 || nx * bB[0] + ny * bB[1] + nz * bB[2] < 0.3) continue;
       proj(B, X, Yw + CY, Z, yTop, CY, q); if (!(smpB.at(q[0], q[1]) > 0)) continue;
       cand.push([px, py, X, Yw, Z, nx, ny, nz, t]);

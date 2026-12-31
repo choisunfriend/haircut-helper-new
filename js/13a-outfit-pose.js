@@ -1162,7 +1162,7 @@ function buildStrandProjectionEllipsoidDebug(){
     return mesh;
   };
   group.add(shell(getHeadEllipsoid(), 0x4FC3F7, 0.30));   // 헐(머리카락 겉면) — 기존 하늘색 유지
-  try{ group.add(shell(getScalpEllipsoid(), 0x7BE38A, 0.45)); }catch(e){FALLBACK.err('13a:1164',e)}  // 두피면(뿌리가 놓이는 면)
+  try{ const sc = shell(getScalpEllipsoid(), 0x7BE38A, 0.45); if(typeof GNM_SKULL !== 'undefined' && GNM_SKULL.shapeUnitMesh) GNM_SKULL.shapeUnitMesh(sc); group.add(sc); }catch(e){FALLBACK.err('13a:1164',e)}  // 두피면(뿌리가 놓이는 면)
   return group;
 }
 

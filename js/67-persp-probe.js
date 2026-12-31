@@ -113,19 +113,18 @@ var PERSP_PROBE = (function () {
     return { R: c.R, cx: c.cx, y0: c.crownY + (C.yTop - C.CY) / c.sy, s: c.s, sy: c.sy, f: 0,
              ppx: (fw / 2 - v.ox) / v.ka, ppy: (fh / 2 - v.oy) / v.ka, longPx: Math.max(fw, fh) / v.ka };
   }
-  /* 머리 무늬 점 — 59 matches와 같은 방식(두피 타원 접평면 조각 · NCC · ±search px). 찾는 자리는 두 식에 공통 */
+  /* 머리 무늬 점 — 59 matches와 같은 방식(두상 면(GNM) 접평면 조각 · NCC · ±search px). 찾는 자리는 두 식에 공통 */
   function hairPts(A, B, vA, vB, sA, sB, iw, ih, E, list) {   // list = 격자 대신 이 자리들만(되돌려 찾기)
     var rr = P.rr, n = (2 * rr + 1) * (2 * rr + 1), st = P.stepRaw / (vA.ka * vA.k), offs = [], cand = [], out = [], q = [0, 0], R = A.R, S = P.search, cs = P.coarse, x, y, k;
     for (y = -rr; y <= rr; y++) for (x = -rr; x <= rr; x++) offs.push([x * st, y * st]);
-    var a2 = 1 / (E.a * E.a), b2 = 1 / (E.b * E.b), c2 = 1 / (E.c * E.c), bA = [R[6], R[7], R[8]], bB = [B.R[6], B.R[7], B.R[8]], O = [0, 0, 0];
+    var bA = [R[6], R[7], R[8]], bB = [B.R[6], B.R[7], B.R[8]], O = [0, 0, 0];
     var seeds = list || []; if (!list) for (y = 0; y < ih; y += P.gridPx) for (x = 0; x < iw; x += P.gridPx) seeds.push([x, y]);
     for (var si = 0; si < seeds.length; si++) {
       x = seeds[si][0]; y = seeds[si][1];
       if (!(sA.at(x, y) > 0)) continue;
       ray(A, x, y, 0, O);
-      var qa = bA[0] * bA[0] * a2 + bA[1] * bA[1] * b2 + bA[2] * bA[2] * c2, qb = 2 * (O[0] * bA[0] * a2 + O[1] * bA[1] * b2 + O[2] * bA[2] * c2), qc = O[0] * O[0] * a2 + O[1] * O[1] * b2 + O[2] * O[2] * c2 - 1, D = qb * qb - 4 * qa * qc;
-      if (D < 0) continue;
-      var t = (-qb + Math.sqrt(D)) / (2 * qa), X = O[0] + t * bA[0], Y = O[1] + t * bA[1], Z = O[2] + t * bA[2], nx = X * a2, ny = Y * b2, nz = Z * c2, nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+      var H = GNM_SKULL.rayFront(E, O, bA); if (!H) continue;   // (2026-12-31) 타원 → GNM 두상 면(65)
+      var X = H.x, Y = H.y, Z = H.z, nx = H.nx, ny = H.ny, nz = H.nz;
       var nv = nx * bA[0] + ny * bA[1] + nz * bA[2]; if (nv < 0.3 || nx * bB[0] + ny * bB[1] + nz * bB[2] < 0.3) continue;
       proj(B, X, Y, Z, q); if (!(sB.at(q[0], q[1]) > 0)) continue;
       cand.push([x, y, X, Y, Z, nx, ny, nz, nv, si]);

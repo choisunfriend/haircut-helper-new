@@ -868,7 +868,10 @@ function buildJawCutRows(angle, mw, mh, chinRow, cutRow, anchor, fit){
     const cyRow  = (anchor.earPx.y - fit.dy) * rowPerPx;
     const rxCol  = rxMesh * pxPerMesh * colPerPx;
     const ryRow  = ryMesh * pxPerMesh * rowPerPx;
-    ellRow = (x)=>{
+    /* (2026-12-31) 뒤통수 아래 윤곽을 GNM 면으로(65) — 없거나 GNM_SKULL.surface=false면 예전 타원 호 */
+    const low = (typeof GNM_SKULL !== 'undefined' && GNM_SKULL.lowerOutline) ? GNM_SKULL.lowerOutline(angle) : null;
+    if(low) ellRow = (x)=> cyRow + low((x - cxCol) / (pxPerMesh * colPerPx)) * pxPerMesh * rowPerPx;
+    else ellRow = (x)=>{
       const u = Math.max(-1, Math.min(1, (x - cxCol) / rxCol));
       return cyRow + ryRow * Math.sqrt(Math.max(0, 1 - u*u));
     };
