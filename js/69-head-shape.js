@@ -14,11 +14,11 @@ var HEAD_SHAPE = (function () {
   var W = window, D = Math.PI / 180;
   var H = Object.assign({
     on: true, useDepth: true, useFit: true,
-    step: 4, elBot: -48, dphi: 4, iters: 30, sig: [26, 12], lam: 0.5, shiftMax: 0.04, hullTol: 0.04, lowCut: 0.75,
+    step: 4, elBot: -72, elBlend: 16, dphi: 4, iters: 30, sig: [26, 12], lam: 0.5, shiftMax: 0.04, hullTol: 0.04, lowCut: 1.5,
     minViews: 3,
     core: 0.035,                    // 머리 가장자리(살과 섞이는 자리)를 폭의 이만큼 빼고 결을 잼
     yawSpan: 12, tiltSpan: 4, prior: 10, priorTilt: 6, minPts: 150, minRawPx: 39, minGain: 0.05, faceWorse: 1.5,
-    maxLW: 1.12,
+    maxLW: 1.12, backBulge: 1.06,
     kFront: 1.25, kBack: 0.85, kSide: 0.85, sdK: 0.15, sdB: 0.3, shapePrior: 0.03,
     warnMiss: 0.115, dropMiss: 0.14, lowOri: 0.6, wideSpan: 36, moveCost: 0.006, rescueGain: 0.15, rescueOri: 0.75, exclude: [],   // 헐로 하는 확인(아래 H.check)
     axisWarn: 15, axisSharp: 1.3,
@@ -42,8 +42,8 @@ var HEAD_SHAPE = (function () {
   H.sizeOf = sizeOf;
   /* ── ①-1 조각 부풀리기 : 폭 ≈ 90칸으로 줄여서 ── */
   function patch(v, yTop, CY, U) {
-    var c = cam2(v.cam, yTop, CY, yTop - CY - H.centerK * U), q = U / 45, st = q / c.s, W0 = 128, hw = W0 / 2, M = new Uint8Array(W0 * W0), x, y, i;   // 격자 한 칸 = q(모델 길이), 가운데 = 두상 중심
-    var x0 = W0, x1 = -1, yy0 = W0, yy1 = -1, low = hw + H.lowCut * U / q, up = 84;                                         // 세로 가운데는 아래로 치우침(up)
+    var c = cam2(v.cam, yTop, CY, yTop - CY - H.centerK * U), q = U / 45, st = q / c.s, W0 = 144, hw = W0 / 2, M = new Uint8Array(W0 * W0), x, y, i;   // 격자 한 칸 = q(모델 길이), 가운데 = 두상 중심
+    var x0 = W0, x1 = -1, yy0 = W0, yy1 = -1, low = hw + H.lowCut * U / q, up = 70;                                         // 세로 가운데는 아래로 치우침(up)
     for (y = 0; y < W0; y++) for (x = 0; x < W0; x++) { if (y - up > low - hw) continue; var px = c.cx + (x - hw) * st, py = c.y0 + (y - up) * q / c.sy; if (px < 0 || py < 0 || px >= v.iw || py >= v.ih) continue; if (v.smp.at(px, py) > 0) { M[y * W0 + x] = 1; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < yy0) yy0 = y; if (y > yy1) yy1 = y; } }
     if (x1 - x0 < 20) return null;
     // 볼록 껍질 = 조각 + 이마·얼굴로 열린 자리
@@ -118,12 +118,18 @@ var HEAD_SHAPE = (function () {
       });
       if (H.maxLW && !sideOn) {   // 완전한 옆모습(70~110°)이 없으면 뒤통수 가운데 깊이는 안 찍힌 것 — 앞뒤 ≤ 폭 × maxLW 로만 막음
         var wd = 0, zf = 0; for (i = 0; i < n; i++) if (dir[3 * i + 1] > 0) { wd = Math.max(wd, Math.abs(dir[3 * i] * R[i])); zf = Math.max(zf, dir[3 * i + 2] * R[i]); }
-        var lim2 = 2 * wd * H.maxLW - zf; for (i = 0; i < n; i++) { var zz = -dir[3 * i + 2] * R[i]; if (dir[3 * i + 1] > -0.35 && zz > lim2) R[i] *= 1 - 0.6 * (1 - lim2 / zz); }
+        // 넘친 칸만 자르면 뒤통수가 칼로 자른 벽이 되고(12-31 실사·펌), 전체를 당기면 가운데가 모서리보다 들어감 → 가운데만, 뒤 모서리보다 조금 나온 데까지만 매끄럽게
+        var zc = 0, zk = 0; for (i = 0; i < n; i++) { var zz = -dir[3 * i + 2] * R[i], sx = Math.abs(dir[3 * i]) / (Math.hypot(dir[3 * i], dir[3 * i + 2]) || 1); if (dir[3 * i + 2] < 0 && Math.abs(dir[3 * i + 1]) < 0.6) { if (sx < 0.35) zc = Math.max(zc, zz); else if (sx > 0.5) zk = Math.max(zk, zz); } }
+        var lim2 = 2 * wd * H.maxLW - zf, over = 1 - Math.max(lim2, H.backBulge * zk) / zc; if (over > 0) for (i = 0; i < n; i++) if (dir[3 * i + 2] < 0) { var c2 = 1 - dir[3 * i] * dir[3 * i] / (dir[3 * i] * dir[3 * i] + dir[3 * i + 2] * dir[3 * i + 2]); R[i] *= 1 - 0.6 * over * c2 * c2; }
       }
       var kap = 1 / Math.pow((it < iters / 2 ? H.sig[0] : H.sig[1]) * D, 2);
       for (i = 0; i < n; i++) { var sw = 0, sd = 0; for (j = 0; j < src.length; j++) { var t2 = 3 * src[j].q, e = (dir[3 * i] * dir[t2] + dir[3 * i + 1] * dir[t2 + 1] + dir[3 * i + 2] * dir[t2 + 2] - 1) * kap; if (e < -6) continue; var ws = Math.exp(e); sw += ws; sd += ws * src[j].d; } if (sw) R[i] *= Math.exp(clamp(0.7 * sd / (sw + H.lam), -0.1, 0.1)); }
     }
-    relax(false, 40); relax(true, 1);
+    relax(false, 40);
+    // 뒤통수 가운데는 윤곽에 안 찍힘 → 두 뒤 모서리를 잇는 선보다 안으로 패이지 않게(위에서 본 하트 모양 막기)
+    if (!sideOn) for (var y9 = 0; y9 < nE; y9++) { var e9 = 90 - y9 * step; if (e9 > 75 || e9 < -40) continue; var Q9 = [], m9 = Math.round(60 / step); for (i = -m9; i <= m9; i++) { var c9 = (i + nA) % nA, t9 = i * step * D, r9 = R[y9 * nA + c9]; Q9.push([Math.sin(t9) * r9, Math.cos(t9) * r9, y9 * nA + c9, t9]); }   // 칸 0 = 방위 -180° = 정후면
+      for (i = 1; i < Q9.length - 1; i++) { var up9 = 0; for (var a9 = 0; a9 < i; a9++) for (var b9 = i + 1; b9 < Q9.length; b9++) { var A9 = Q9[a9], B9 = Q9[b9], sn = Math.sin(Q9[i][3]), cs = Math.cos(Q9[i][3]), dn = sn * (B9[1] - A9[1]) - cs * (B9[0] - A9[0]); if (Math.abs(dn) < 1e-9) continue; var rr9 = (A9[0] * (B9[1] - A9[1]) - A9[1] * (B9[0] - A9[0])) / dn; if (rr9 > up9 && rr9 < 1.4 * R[Q9[i][2]]) up9 = rr9; } if (up9 > R[Q9[i][2]]) R[Q9[i][2]] = up9; } }
+    relax(true, 2);
     var e2 = 0, m2 = 0; views.forEach(function (o) { resid(o).forEach(function (r) { e2 += r.e * r.e; m2++; }); });
     var B = { R: R, seen: seen, nA: nA, nE: nE, step: step, U: U, rms: Math.sqrt(e2 / Math.max(1, m2)), views: PV.map(function (p) { return p.name; }) };
     B.r = function (x, y, z) {   // 방향(단위 아니어도 됨) → 겉면 반지름
@@ -141,9 +147,9 @@ var HEAD_SHAPE = (function () {
     return best;
   }
   /* 시선(카메라 평면 자리 u,w) → 겉면 깊이(카메라 쪽 +). 못 만나면 NaN */
-  function hitZ(B, Q, u, w, K) {
+  function hitZ(B, Q, u, w, K, near) {
     var U = B.U, g = function (z) { var m = K ? (K - z) / K : 1, a = u * m, b = w * m, x = a * Q[0] + b * Q[3] + z * Q[6], y = a * Q[1] + b * Q[4] + z * Q[7], q = a * Q[2] + b * Q[5] + z * Q[8]; return Math.sqrt(x * x + y * y + q * q) - B.r(x, y, q); };
-    var hi = 2 * U, st = 0.09 * U, z; for (z = hi; z > -1.2 * U; z -= st) if (g(z) < 0) break; if (z <= -1.2 * U) return NaN;
+    var hi = 2 * U, st = 0.09 * U, z; for (z = hi; z > -1.2 * U; z -= st) if (g(z) < 0) break; if (z <= -1.2 * U) { if (!near) return NaN; var bz = 0, bg = 1e9; for (z = -0.8 * U; z < 0.8 * U; z += 0.05 * U) { var e = g(z); if (e < bg) { bg = e; bz = z; } } return bz; }
     var lo = z, h2 = z + st; for (var k = 0; k < 8; k++) { var m = (lo + h2) / 2; if (g(m) < 0) lo = m; else h2 = m; } return lo;
   }
 
@@ -276,8 +282,9 @@ var HEAD_SHAPE = (function () {
   /* 13c 가닥 올리기: 카메라 R · 두상 중심 기준 자리(u,w) → { z } | null(두상 아래 = 예전 방식) · 윤곽 밖이면 z = NaN */
   H.depth = function (R, u, w) {
     var B = H.cur; if (!B || !H.useDepth) return null; u -= R[1] * B.dy; w -= R[4] * B.dy; var z = hitZ(B, R, u, w, 0), y, r;
-    if (z === z) { y = u * R[1] + w * R[4] + z * R[7]; r = Math.sqrt(u * u + w * w + z * z); return y < r * Math.sin((H.elBot + 6) * D) ? null : { z: z + R[7] * B.dy }; }
-    return w < B.U * 1.0 * Math.sin((H.elBot + 6) * D) ? null : { z: NaN };
+    if (z !== z) z = hitZ(B, R, u, w, 0, true);     // 윤곽 바로 밖(잔머리) = 겉면에 가장 가까운 자리 — 테두리에서 끊기지 않음
+    y = u * R[1] + w * R[4] + z * R[7]; r = Math.sqrt(u * u + w * w + z * z) || 1; var el = Math.asin(clamp(y / r, -1, 1)) / D, k = clamp((el - H.elBot - 4) / H.elBlend, 0, 1);
+    return k <= 0 ? null : { z: z + R[7] * B.dy, k: k * k * (3 - 2 * k) };   // k < 1 = 헐 아래 끝에서 예전 깊이로 서서히
   };
   /* 앱 중심(CY)에서 (x,y,z) 방향으로 겉면까지의 거리 — 65가 그리는 두상을 이 안에 두는 데 씀 */
   H.reach = function (x, y, z) {

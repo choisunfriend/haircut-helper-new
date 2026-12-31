@@ -2438,11 +2438,13 @@ function buildHairStrandsFromPaths(){
           w.all++; }
         /* (2026-12-31) 69 머리형 — 이 픽셀의 시선이 이은 두상 겉면과 만나는 깊이. 두피가 겉면보다 밖이면(앞이 좁은 머리) 두피를 겉면 안으로 */
         const _hs = (typeof HEAD_SHAPE !== 'undefined' && HEAD_SHAPE.cur) ? HEAD_SHAPE.depth(rot, mx, my - CY) : null;
+        let _hsz = NaN;
         if(_hs){
-          if(_hs.z === _hs.z){
-            const uh = aHh > 1e-4 ? (mx/aHh)*(mx/aHh) : 2, sz = Math.min(uh <= 1 ? aDh * Math.sqrt(1 - uh) : 0, _hs.z - HEAD_SHAPE.gap * a);
-            mz = sz + (_hs.z - sz) * t; facing = Math.sqrt(Math.max(0, 1 - Math.min(1, u)));
-          } else mz = lastZ !== null ? lastZ : 0;     // 윤곽 바로 밖(잔머리) — 이웃 깊이
+          const uh = aHh > 1e-4 ? (mx/aHh)*(mx/aHh) : 2, sz = Math.min(uh <= 1 ? aDh * Math.sqrt(1 - uh) : 0, _hs.z - HEAD_SHAPE.gap * a);
+          _hsz = sz + (_hs.z - sz) * t;
+        }
+        if(_hs && _hs.k >= 1){
+          mz = _hsz; facing = Math.sqrt(Math.max(0, 1 - Math.min(1, u)));
         } else if(u <= 1){
           const hullZ  = Math.max(0, czl + aD * Math.sqrt(1 - u));   // 헐 바깥면 깊이(중심 타원)
           const uh     = aHh > 1e-4 ? (mx/aHh)*(mx/aHh) : 2;
@@ -2470,6 +2472,7 @@ function buildHairStrandsFromPaths(){
         } else {
           mz = 0;        // 시작부터 두상 밖(가장자리 뿌리): 림 평면
         }
+        if(_hs && _hs.k < 1) mz = _hsz * _hs.k + mz * (1 - _hs.k);      // 헐 아래 끝 — 예전 깊이와 섞음
         /* (2026-12-06b) 이웃 점끼리 그 사진 시선 방향 깊이가 사진 속 거리의 2.5배(+0.2cm)를 넘게 뛰면 잘라 이음 — 가닥은 이어진 선.
            헐 안/둘레 감기/두상 아래 분기가 바뀌는 자리에서 깊이가 뚝 끊기면 시선 방향으로 곧은 가시가 됨(12-06 이전에도 1.3%). 끄기 HAIR_HULL_FIT.dzMax=0 */
         if(lastZ !== null && HAIR_HULL_FIT.dzMax > 0 && _prevPM){
