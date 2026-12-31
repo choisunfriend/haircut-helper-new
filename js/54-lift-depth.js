@@ -85,8 +85,16 @@ var LIFT_DEPTH = (function () {
        점마다 그 점이 사진 안에 드는 사진들이 표를 냄 — 빈 표: 그 자리가 머리 아님(둘레 voteMarginCm) + 두개골 밖 ·
        찬 표: 그 점 쪽을 향한(faceMin) 사진이 머리로 봄. 빈 표가 voteMin 이상이고 찬 표보다 많으면 빈 공간.
        (머리 픽셀은 앞에 다른 머리가 가려도 머리라 '있다'의 증거가 약하고, 배경은 '없다'의 확실한 증거 — 그래서 찬 표는 향한 사진만 셈)
-       끄기 LIFT_DEPTH.vote=false */
-    vote: true, voteMarginCm: 0.4, voteMin: 2
+       끄기 LIFT_DEPTH.vote=false
+       (2026-12-27) 투표 자격 — 사용자: "얼굴 등에 막히든 안보이는 자리이든 해당점을 보지 못하는 사진은 참여하지 않는 다수결로"
+       예전엔 빈 표에 자격 검사가 없어, 반대쪽 점이 얼굴·목·옷에 가려진 사진도 그 살 픽셀을 보고 "머리 아님"이라 표를 냈음.
+       이제 두 표 모두 그 점을 <b>보는</b> 사진만(13b 전원 일치의 11-03t 규칙과 같은 기준 — 두상·몸통 크기 어림 없이 사진으로):
+         · 사진 밖 → 기권
+         · 그 점 쪽을 향함(faceMin) → 투표
+         · 안 향함 + 배경(사람 윤곽 밖 — 시선 위에 아무것도 없음) → 보임, 빈 표
+         · 안 향함 + 얼굴·살·옷·머리 → 그 뒤가 안 보임, 기권 (사람 윤곽이 없는 사진도 기권)
+       예전 방식 LIFT_DEPTH.voteSeenOnly=false */
+    vote: true, voteMarginCm: 0.4, voteMin: 2, voteSeenOnly: true
   }, W.LIFT_DEPTH || {});
   D.stats = null;
 
@@ -480,6 +488,17 @@ var LIFT_DEPTH = (function () {
       var r = vR[c.angle];
       return !(c.smp.at(ix, iy) > 0 || c.smp.at(ix - r, iy) > 0 || c.smp.at(ix + r, iy) > 0 || c.smp.at(ix, iy - r) > 0 || c.smp.at(ix, iy + r) > 0);
     };
+    /* 그 점을 안 향한 사진이라도 시선이 뚫려 있나 — 그 자리와 둘레 네 점이 모두 배경(사람 윤곽 밖) */
+    var isBg = function (c, x, y) {
+      var mx = Math.floor(x * c.pmW / c.iw), my = Math.floor(y * c.pmH / c.ih);
+      return mx < 0 || my < 0 || mx >= c.pmW || my >= c.pmH || c.pm[my * c.pmW + mx] !== 1;
+    };
+    var clearSight = function (c, ix, iy) {
+      if (!c.pm) return false;
+      var r = vR[c.angle];
+      return isBg(c, ix, iy) && isBg(c, ix - r, iy) && isBg(c, ix + r, iy) && isBg(c, ix, iy - r) && isBg(c, ix, iy + r);
+    };
+    var blindN = 0;
     for (var si = 0; si < strands.length; si++) {
       var s = strands[si], P = s && s.pts; if (!P || P.length < 2) continue;
       var ai = byName[s.srcAngle], cutAt = -1, reason = '', run = 0, runStart = -1, runWhy = '', runV = '';
@@ -493,11 +512,14 @@ var LIFT_DEPTH = (function () {
           proj(c, c.R, p.x, wy, p.z, yTop, CY, q);
           if (q[0] < 0 || q[1] < 0 || q[0] >= c.iw || q[1] >= c.ih) continue;
           inImg++;
-          if (D.vote && outSkull && voteEmpty(c, q[0], q[1])) vEmpty++;
+          var facing = (nx * c.vx + ny * c.vy + nz * c.vz) / nl > D.faceMin;   // 그 자리를 앞쪽에서 봄 — 빈 표·찬 표 같은 자격
+          if (D.vote && outSkull && voteEmpty(c, q[0], q[1])) {
+            if (!D.voteSeenOnly || facing || clearSight(c, q[0], q[1])) vEmpty++; else blindN++;   // 못 보는 사진은 기권
+          }
           if (nhList && notHairAt(c, q[0], q[1])) nhList.push(c);
           var em = emptyAt(c, p.x, wy, p.z, q[0], q[1], nx, ny, nz, nl, E, D.lowY * E.b);
           if (em) { emptyV++; if (em === 'bg') bgV = bgV || c.angle; continue; }
-          if ((nx * c.vx + ny * c.vy + nz * c.vz) / nl > D.faceMin) { faceV++; if (c.smp.at(q[0], q[1]) > 0) hairV++; }   // 그 자리를 앞쪽에서 보고 머리라고 한 표
+          if (facing) { faceV++; if (c.smp.at(q[0], q[1]) > 0) hairV++; }   // 그 자리를 앞쪽에서 보고 머리라고 한 표
         }
         /* 투표: 비었다는 표가 머리라는 표 이상이면 빈 공간 */
         var bad = (emptyV > 0 && emptyV >= hairV) ? (bgV ? 'bg' : 'skin') : (low && faceV > 0 && hairV === 0 ? 'low' : '');
@@ -517,7 +539,7 @@ var LIFT_DEPTH = (function () {
       if (cutAt < D.minKeepPts) { strands[si] = null; dropS++; } else { s.pts = P.slice(0, cutAt); cutS++; }
     }
     if (dropS) { var k = 0; for (var i = 0; i < strands.length; i++) if (strands[i]) strands[k++] = strands[i]; strands.length = k; }
-    st.carve = { cut: cutS, drop: dropS, pts: cutP, bg: why.bg, low: why.low, skin: why.skin, oppose: why.oppose, vote: why.vote, per: per };
+    st.carve = { cut: cutS, drop: dropS, pts: cutP, bg: why.bg, low: why.low, skin: why.skin, oppose: why.oppose, vote: why.vote, blind: blindN, per: per };
   }
 
   D.apply = function (strands, probe, yTop, CY, viewCal) { try { return apply(strands, probe, yTop, CY, viewCal); } catch (e) { FALLBACK.err('54 깊이 맞춤(LIFT_DEPTH) → 깊이 안 맞춘 lift0 그대로', e); return strands; } };
@@ -536,7 +558,7 @@ var LIFT_DEPTH = (function () {
     if (s.uniq) L.push('  유일한 자리만 특징으로 — 가르마 ' + s.uniq.P + '/' + (s.uniq.P + s.uniq.notP) + ' · 컬 덩어리 ' + s.uniq.C + '/' + (s.uniq.C + s.uniq.notC) + ' · 같은 가닥 ' + s.uniq.S + '/' + (s.uniq.S + s.uniq.notS) + ' (맞는 깊이가 여러 곳이면 버림 · 짝짓기는 각도 차 ' + D.minBaseDeg + '° 넘는 사진끼리) · 특징 없어 안 옮긴 점 ' + (s.noFeat || 0) + ' · 애매해서(차 < ' + D.marginMin + ') ' + (s.amb || 0) + ' · 표 낸 점 ' + (s.votePts || 0));
     L.push('  세그멘테이션으로 뺀 깊이 후보 ' + (s.emptyK || 0) + '(배경·살 보임) · 바깥 ' + D.outCm + 'cm 넘어 뺀 후보 ' + (s.outK || 0) + ' · 가닥마다 이동량 하나(가중 중앙값) · 뒤로 ' + D.maxMoveCm + 'cm 상한 걸린 가닥 ' + (s.capped || 0));
     if (s.before) L.push('  검증(원본 대조 방식 · 다른 사진 머리 영역 밖 %) — ' + Object.keys(s.before).map(function (k) { return k + ' ' + s.before[k].toFixed(1) + '→' + s.after[k].toFixed(1); }).join(' · ') + ' · 더 나가서 되돌린 가닥 ' + (s.reverted || 0) + ' (끄기 LIFT_DEPTH.validate=false)');
-    if (s.carve) L.push('  ⑥ 경계(visual hull)로 깎기 — 자른 가닥 ' + s.carve.cut + ' · 통째로 뺀 가닥 ' + s.carve.drop + ' · 지운 점 ' + s.carve.pts + ' · 이유: 다른 사진에서 배경 ' + s.carve.bg + '(' + Object.keys(s.carve.per).map(function (k) { return k + ' ' + s.carve.per[k]; }).join(' · ') + ') / 살이 보이는 자리 앞(얼굴·귀) ' + s.carve.skin + ' / 마주 보는 두 사진 모두 머리 아님 ' + (D.oppose ? s.carve.oppose : '꺼짐') + ' / 다수결 빈 공간 ' + (D.vote ? (s.carve.vote || 0) + '(여유 ' + D.voteMarginCm + 'cm · ' + D.voteMin + '표 이상 · 끄기 LIFT_DEPTH.vote=false)' : '꺼짐') + ' / 턱 아래인데 어느 사진도 머리로 안 봄 ' + (s.lowSkipped ? '꺼둠(옆 사진 각도가 불확실 — [축·각도] 뚜렷하지 않음)' : s.carve.low) + ' · ' + (s.carveMs || 0) + 'ms (끄기 LIFT_DEPTH.carve=false · 턱 아래 규칙만 LIFT_DEPTH.lowY=-9)');
+    if (s.carve) L.push('  ⑥ 경계(visual hull)로 깎기 — 자른 가닥 ' + s.carve.cut + ' · 통째로 뺀 가닥 ' + s.carve.drop + ' · 지운 점 ' + s.carve.pts + ' · 이유: 다른 사진에서 배경 ' + s.carve.bg + '(' + Object.keys(s.carve.per).map(function (k) { return k + ' ' + s.carve.per[k]; }).join(' · ') + ') / 살이 보이는 자리 앞(얼굴·귀) ' + s.carve.skin + ' / 마주 보는 두 사진 모두 머리 아님 ' + (D.oppose ? s.carve.oppose : '꺼짐') + ' / 다수결 빈 공간 ' + (D.vote ? (s.carve.vote || 0) + '(여유 ' + D.voteMarginCm + 'cm · ' + D.voteMin + '표 이상 · ' + (D.voteSeenOnly ? '그 점을 못 보는 사진 기권 ' + (s.carve.blind || 0) + '표' : '못 보는 사진도 투표') + ' · 끄기 LIFT_DEPTH.vote=false)' : '꺼짐') + ' / 턱 아래인데 어느 사진도 머리로 안 봄 ' + (s.lowSkipped ? '꺼둠(옆 사진 각도가 불확실 — [축·각도] 뚜렷하지 않음)' : s.carve.low) + ' · ' + (s.carveMs || 0) + 'ms (끄기 LIFT_DEPTH.carve=false · 턱 아래 규칙만 LIFT_DEPTH.lowY=-9)');
     return L;
   };
   console.log(TAG + ' 설치 — ① yaw 맞춤 기본 꺼짐(PnP 그대로) → ② 자기 사진 시선 따라 앞뒤로만 옮기며 다른 사진의 머리 영역·결·같은 가닥에 맞춤 · 끄기 LIFT_DEPTH.on=false');

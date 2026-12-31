@@ -514,7 +514,7 @@ function skullClipSig(angle){
   if(!k) return 'none';
   const S = HOLE_FILL.skullClip;
   return [k.cal.cx.toFixed(1), k.cal.s.toFixed(5), k.cal.sy.toFixed(5), (k.cal.yaw||0).toFixed(3),
-          S.grow, S.featherFrac].join('|');
+          S.grow, S.featherFrac, (typeof GNM_SKULL !== 'undefined' && GNM_SKULL.surfaceSig) ? GNM_SKULL.surfaceSig() : 'ell'].join('|');
 }
 function buildSkullClipWeight(angle, ow, oh, imgW, imgH){
   const k = skullClipCal(angle);
@@ -525,19 +525,22 @@ function buildSkullClipWeight(angle, ow, oh, imgW, imgH){
   if(!sk || !(sk.a > 0) || !(sk.b > 0) || !(sk.c > 0)) return null;
   const CY = (k.m.CY != null) ? k.m.CY : 0.15;
   const a = sk.a*S.grow, b = sk.b*S.grow, c = sk.c*S.grow;
+  /* (2026-12-31) 두개골 경계를 타원이 아니라 3D 두상과 같은 GNM 면으로(65) — 끄기 GNM_SKULL.surface=false */
+  const gk = (typeof GNM_SKULL !== 'undefined' && GNM_SKULL.surfaceK) ? GNM_SKULL.surfaceK() : null;
   const pts = [];
   for(let i=0; i<=S.nPhi; i++){
     const phi = i / S.nPhi * Math.PI;
     for(let j=0; j<S.nTheta; j++){
       const th = j / S.nTheta * 2*Math.PI;
       const w = { x: a*Math.sin(phi)*Math.sin(th), y: CY + b*Math.cos(phi), z: c*Math.sin(phi)*Math.cos(th) };
+      if(gk){ const q = gk(w.x, w.y - CY, w.z); w.x *= q; w.y = CY + (w.y - CY)*q; w.z *= q; }
       const pr = project3DPointToView(w, k.cal, k.m.yTop, CY);
       if(!isFinite(pr.ix) || !isFinite(pr.iy)) continue;
       pts.push([pr.ix / imgW * ow, pr.iy / imgH * oh]);
     }
   }
   if(pts.length < 8) return null;
-  // 정사영 타원체의 실루엣은 볼록 — 볼록 껍질이면 충분하다
+  // 두개골 실루엣은 (거의) 볼록 — 볼록 껍질이면 충분하다
   pts.sort((p,q)=> p[0]-q[0] || p[1]-q[1]);
   const cross = (o,p,q)=> (p[0]-o[0])*(q[1]-o[1]) - (p[1]-o[1])*(q[0]-o[0]);
   const lo = [], up = [];

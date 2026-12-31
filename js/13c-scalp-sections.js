@@ -1888,6 +1888,8 @@ function buildHairStrandsFromPaths(){
   });
   /* (2026-12-06) 2차 맞춤 — 얼굴(1차)로 세운 옆 카메라를 머리 무늬 + 얼굴 점으로 미세 조정(59 HAIR_CAM_FIT). 이 뒤의 헐·가닥·viewCal과 얼굴 메쉬가 같은 카메라 */
   try{ if(typeof HAIR_CAM_FIT !== 'undefined') HAIR_CAM_FIT.refine(views, CY + b, CY, (typeof getScalpEllipsoid === 'function' && getScalpEllipsoid()) || headEll); }catch(eHC){FALLBACK.err('13c [헤어 2차 맞춤] 실패 — 1차 그대로',eHC)}
+  /* (2026-12-31) 조각을 이은 두상(69) — 아래 가닥 올리기의 깊이가 높이마다 타원 대신 이 겉면을 씀 */
+  try{ if(typeof HEAD_SHAPE !== 'undefined') HEAD_SHAPE.fromViews(views, CY + b, CY); }catch(eHS){FALLBACK.err('13c [머리형] 실패 — 높이마다 타원(예전)',eHS)}
   const names = Object.keys(views);   // (2026-12-08 8장) 2차 맞춤 뒤 — 전체맞춤에서 안 맞은 추가 사진은 views에서 빠짐
   if(!names.length) return null;
   /* [얼굴 2D 기준·좌우 대조] 왼·오른 사진의 yaw·롤(2D)과 PnP를 나란히 — z는 안 씀 */
@@ -2434,7 +2436,14 @@ function buildHairStrandsFromPaths(){
         }
         { const w = _wrapStat[job.angle] || (_wrapStat[job.angle] = { pts:0, all:0, maxOver:1, root:0 });
           w.all++; }
-        if(u <= 1){
+        /* (2026-12-31) 69 머리형 — 이 픽셀의 시선이 이은 두상 겉면과 만나는 깊이. 두피가 겉면보다 밖이면(앞이 좁은 머리) 두피를 겉면 안으로 */
+        const _hs = (typeof HEAD_SHAPE !== 'undefined' && HEAD_SHAPE.cur) ? HEAD_SHAPE.depth(rot, mx, my - CY) : null;
+        if(_hs){
+          if(_hs.z === _hs.z){
+            const uh = aHh > 1e-4 ? (mx/aHh)*(mx/aHh) : 2, sz = Math.min(uh <= 1 ? aDh * Math.sqrt(1 - uh) : 0, _hs.z - HEAD_SHAPE.gap * a);
+            mz = sz + (_hs.z - sz) * t; facing = Math.sqrt(Math.max(0, 1 - Math.min(1, u)));
+          } else mz = lastZ !== null ? lastZ : 0;     // 윤곽 바로 밖(잔머리) — 이웃 깊이
+        } else if(u <= 1){
           const hullZ  = Math.max(0, czl + aD * Math.sqrt(1 - u));   // 헐 바깥면 깊이(중심 타원)
           const uh     = aHh > 1e-4 ? (mx/aHh)*(mx/aHh) : 2;
           const scalpZ = uh <= 1 ? aDh * Math.sqrt(1 - uh) : 0;    // 두피면 깊이

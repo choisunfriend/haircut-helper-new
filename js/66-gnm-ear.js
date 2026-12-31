@@ -18,13 +18,21 @@ var GNM_EAR = (function () {
     on: true, size: 1, dy: 0, dz: 0,         // 크기 배 · 위(+)/앞(+) 옮기기 cm
     shade: 0.42,                             // 귓속 어둡게
     sink: 0.12,                              // 테두리를 두상에 묻는 깊이 cm
-    coverFrac: 0.25, minOut: 0.12, under: 0.15   // 이만큼 덮이면 눕힘 · 최소 나옴 비 · 머리카락 겉면보다 안쪽 cm
+    coverFrac: 0.25, minOut: 0.75, under: 0.15   // 이만큼 덮이면 눕힘 · 최소 나옴 비(2026-12-31 0.12 → 0.75: 귀가 두상에 납작하게 붙었음) · 머리카락 겉면보다 안쪽 cm
   }, window.GNM_EAR || {});
+  S.rim = D.r;
   var ST = S.stats = { s: 0, L: null, R: null, err: null }, cur = null;
 
-  function surfX(y, z, E, T) {
-    var q = 1 - y * y / (E.b * E.b) - z * z / (E.c * E.c), x = E.a * Math.sqrt(Math.max(0.02, q));
-    return T ? x * GNM_SKULL.kAt(x, y, z, T) : x;
+  /* 높이 y·앞뒤 z에서 그 쪽(side) 두상 면까지의 가로 거리. (2026-12-31) 두상이 손님 사진(69)대로 좌우가 다르게 깎이므로 그 쪽 굴곡을 씀 —
+     예전엔 두 귀 다 +x 굴곡을 썼고, x에만 비를 곱해서 두상이 들어간 쪽 귀가 떠 있었음 */
+  function surfX(y, z, E, T, side) {
+    var yz = y * y / (E.b * E.b) + z * z / (E.c * E.c), x0 = E.a * Math.sqrt(Math.max(0.02, 1 - yz));
+    if (!T) return x0;
+    var inside = function (x) { return Math.sqrt(x * x / (E.a * E.a) + yz) < GNM_SKULL.kAt(side * x, y, z, T); };
+    var st = E.a / 50, hi = E.a * 1.6, lo = hi - st; while (lo > 0 && !inside(lo)) { hi = lo; lo -= st; }   // 바깥에서 들어오며 처음 만나는 면
+    if (lo <= 0) return E.a * Math.sqrt(0.02);
+    for (var i = 0; i < 16; i++) { var m = (lo + hi) / 2; if (inside(m)) lo = m; else hi = m; }
+    return lo;
   }
   function place(e, f) {
     var P = e.mesh.geometry.attributes.position, n = e.out.length;
@@ -45,7 +53,7 @@ var GNM_EAR = (function () {
       for (i = 0; i < hp.count; i++) { var hx = hp.getX(i) * E.a, hy = hp.getY(i) * E.b, hz = hp.getZ(i) * E.c; if (hx * side > 0.6 * E.a && hy < 0.15 * E.b && hy > -0.75 * E.b && Math.abs(hz) < 0.6 * E.c) near.push(i, hy, hz); }
       for (i = 0; i < n; i++) {
         var o = D.p[i * 3] / 100, y = (D.p[i * 3 + 1] / 100 + S.dy) * s, z = (D.p[i * 3 + 2] / 100 + S.dz) * s;
-        e.y[i] = y; e.z[i] = z; e.base[i] = surfX(y, z, E, T);
+        e.y[i] = y; e.z[i] = z; e.base[i] = surfX(y, z, E, T, side);
         e.out[i] = (rim[i] ? Math.min(o, 0) - S.sink * 2 : o - S.sink * Math.max(0, 1 - o)) * s;
         var r = mc.r, g = mc.g, b = mc.b;
         if (hc && near.length) {                                   // 밑 두피면의 색 — 가까운 정점들의 거리 가중
@@ -84,16 +92,18 @@ var GNM_EAR = (function () {
           if (x > 0 && y >= y0 && y <= y1 && z >= z0 && z <= z1) G[Math.floor((y - y0) / cell) * gw + Math.floor((z - z0) / cell)].push(x);
         }
       });
-      var room = [], tot = 0;
+      var room = [], tot = 0, behind = 0;
       for (i = 0; i < e.y.length; i++) {
         if (e.out[i] < 0.5 * s) continue; tot++;
         var c = G[Math.floor((e.y[i] - y0) / cell) * gw + Math.floor((e.z[i] - z0) / cell)]; if (c.length < 8) continue;
         if (!c.sorted) { c.sort(function (p, q) { return p - q; }); c.sorted = 1; }
-        room.push((c[c.length * 0.8 | 0] - S.under * s - e.base[i]) / e.out[i]);
+        var q = (c[c.length * 0.8 | 0] - S.under * s - e.base[i]) / e.out[i];
+        if (q < S.minOut) { behind++; continue; }                  // 머리카락이 귀보다 안쪽 = 귀 뒤로 넘어간 머리 — 덮은 것이 아님(2026-12-31)
+        room.push(q);
       }
       var cov = tot ? room.length / tot : 0, f = 1;
       if (cov >= S.coverFrac) { room.sort(function (p, q) { return p - q; }); f = Math.max(S.minOut, Math.min(1, room[room.length * 0.2 | 0])); }
-      place(e, f); ST[e.side > 0 ? 'R' : 'L'] = { cover: cov, out: f };
+      place(e, f); ST[e.side > 0 ? 'R' : 'L'] = { cover: cov, behind: tot ? behind / tot : 0, out: f };
     });
     console.log(TAG + ' ' + S.lines().join(' · '));
   };
@@ -104,7 +114,7 @@ var GNM_EAR = (function () {
   S.show = function (v) { if (cur) cur.ears.forEach(function (e) { e.mesh.visible = v !== false; }); };
   S.lines = function () {
     var out = [S.on ? '켜짐(평균 귀)' : '꺼짐'];
-    ['R', 'L'].forEach(function (k) { var q = ST[k]; if (q) out.push((k === 'R' ? '+x' : '−x') + ' 머리카락에 덮인 비율 ' + Math.round(q.cover * 100) + '% · 나온 정도 ×' + q.out.toFixed(2)); });
+    ['R', 'L'].forEach(function (k) { var q = ST[k]; if (q) out.push((k === 'R' ? '+x' : '−x') + ' 머리카락에 덮인 비율 ' + Math.round(q.cover * 100) + '% · 귀 뒤로 지나감 ' + Math.round(q.behind * 100) + '% · 나온 정도 ×' + q.out.toFixed(2)); });
     if (ST.err) out.push('오류 ' + ST.err);
     return out;
   };

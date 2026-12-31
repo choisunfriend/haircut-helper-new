@@ -10408,6 +10408,9 @@ function refreshDevMini3D(){
      대조의 올바른 짝이고, 3D 두상 화면 쪽 도장은 참고로 남는다. */
   diagAdjSourceStamp('미니3D', adj);
   const { group } = devMini3D;
+  /* (2026-12-31) 미니 3D도 결과 3D와 같은 GNM 두상·헤어 변형(65). 두상 크기도 지금 손님 값으로 다시 맞춤 */
+  const _gnm = (typeof GNM_SKULL !== 'undefined' && GNM_SKULL.surface && GNM_SKULL.shapeUnitMesh) ? GNM_SKULL : null;
+  if(_gnm && devMini3D.headWire){ try{ const E = getDisplaySkullEllipsoid(); devMini3D.headWire.scale.set(E.a, E.b, E.c); _gnm.shapeUnitMesh(devMini3D.headWire); }catch(e){FALLBACK.err('17b 미니3D 두상',e)} }
   miniDetach('strandObj');
   /* 땋기(2026-09-22 2차) — 3D 결과보기와 <b>같은 함수</b>로 밧줄을 짓는다(색만 섹션색).
      슬라이더마다 다시 지으므로 가볍게: 원주 3 · 마디당 4점 · 로그 끔.
@@ -10416,6 +10419,7 @@ function refreshDevMini3D(){
     const bo = buildBraid3DObject(adj, (st)=> SECTION_COLORS[st.sec] || '#cccccc',
       { x:0, y: (_m && isFinite(_m.CY)) ? _m.CY : 0, z:0 }, { radial:3, stepsPerNode:4, log:false, mini:true });   // 예산: BRAID3D.miniMaxVerts(저사양 miniMaxVertsLow)
     if(bo){
+      if(_gnm) _gnm.shapeHair(bo);
       group.add(bo); devMini3D.strandObj = bo;
       refreshField3DDebug(); refreshOcc3DDebug();
       return;
@@ -10434,6 +10438,7 @@ function refreshDevMini3D(){
   }
   if(!positions.length) return;
   const obj = makeVertexColorLines(positions, colors);
+  if(_gnm) _gnm.shapeHair(obj);
   group.add(obj);
   devMini3D.strandObj = obj;
   refreshField3DDebug();

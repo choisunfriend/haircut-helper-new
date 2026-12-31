@@ -1222,6 +1222,7 @@ async function setupModel3DScreenBase(){
     }
     if(myGen !== model3DGeneration) return; // 캡처 대기 중 화면 재구성됨 — 오래된 진행 중단
     liftedStrands = buildHairStrandsFromPaths();
+    if(liftedStrands && typeof GNM_SKULL !== 'undefined' && GNM_SKULL.surface) GNM_SKULL.shapeHair(liftedStrands);   // (2026-12-31) 두상은 GNM인데 이 폴백 헤어만 타원에 앉아 있었음
   }
   if(liftedStrands){
     model3D.headGroup.add(liftedStrands);
