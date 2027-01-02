@@ -754,6 +754,10 @@ var SHOT360 = (function () {
       try { toast('시험 모드: ' + filled.length + '칸을 가까운 프레임으로 채움'); } catch (e) {}
       miss = Object.keys(pick).filter(function (k) { return !pick[k]; });
     }
+    /* (2027-01-02 object) 얼굴이 한 장도 없으면 물건을 찍은 것 — "다시 찍어 주세요" 대신 PC로 보내게(얼굴 인식이 준비됐고 PC용 녹화가 있을 때만) */
+    if (miss.length && pcOn() && (Q.pcSet || pcBusy) && faceReady() && !set.frames.some(function (f) { return f && (f.front || (f._fy && typeof f._fy.yaw === 'number')); })) {
+      console.log(TAG + ' 얼굴 없음 — 물건 촬영으로 보고 앱 분석은 건너뜀'); toast('다 찍었어요 — [PC로 보내기]를 누르세요'); return Promise.resolve(false);
+    }
     if (miss.length) { toast('360 세트에 ' + miss.join('·') + ' 각도 사진이 없습니다 — 다시 찍어 주세요'); return Promise.resolve(false); }
     /* (2026-11-10g) 뒤쪽 5장 = ±45°(얼굴로 잰 좌·우) 사이를 <b>시간</b>으로 6등분 — 사용자: "180도도 앞에서 센서가 틀려버리면 같이 틀리는 거야.
      *   ±45도에서 나머지 구간의 프레임을 시간을 넣어서 6등분하면 점 5개가 나오잖아 … 그렇게 나머지 5개를 찾으라고" · "시간과 프레임간격 동시에 반영해서"
@@ -856,6 +860,54 @@ var SHOT360 = (function () {
     dl(new Blob([JSON.stringify(o, null, 1)], { type: 'application/json' }), pcBase(st) + '.json'); toast('PC용 정보 받는 중');
   };
   Q.exportPc = function (st) { Q.exportPcVideo(st); setTimeout(function () { Q.exportPcInfo(st); }, 1500); };
+  /* (2027-01-02 bundle) 영상 + 정보를 파일 하나(.stylepeek = 압축 안 한 zip)로 — 하나를 빠뜨리거나 메신저가 영상을 다시 압축하는 일이 없게.
+     PC는 read_pc.py가 바로 읽음. 안에는 info.json · video.mp4(또는 .webm). 스토어 앱이면 폰의 공유 창으로, 브라우저면 내려받기로 */
+  var crcT = null;
+  function crcOf(blob) {            // 4MB씩 읽어 메모리를 적게 씀
+    if (!crcT) { crcT = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; } }
+    var crc = 0xFFFFFFFF, at = 0, step = 4194304;
+    return (function next() {
+      if (at >= blob.size) return Promise.resolve((crc ^ 0xFFFFFFFF) >>> 0);
+      return new Response(blob.slice(at, at + step)).arrayBuffer().then(function (ab) { var u = new Uint8Array(ab), i; for (i = 0; i < u.length; i++) crc = crcT[(crc ^ u[i]) & 255] ^ (crc >>> 8); at += step; return next(); });
+    })();
+  }
+  function zipStore(files) {        // [{ name, blob }] → Blob (압축 없음)
+    return Promise.all(files.map(function (f) { return crcOf(f.blob); })).then(function (crc) {
+      var parts = [], cen = [], off = 0, cs = 0;
+      files.forEach(function (f, i) {
+        var nm = new TextEncoder().encode(f.name), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46)), sz = f.blob.size;
+        h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc[i], true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true);
+        c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc[i], true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+        parts.push(h.buffer, nm, f.blob); cen.push(c.buffer, nm); off += 30 + nm.length + sz; cs += 46 + nm.length;
+      });
+      var e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+      return new Blob(parts.concat(cen, [e.buffer]), { type: 'application/octet-stream' });
+    });
+  }
+  function nativeShare(blob, name) {   // 스토어 앱(Capacitor): 임시 파일로 나눠 쓴 뒤 공유 창 · 못 하면 null
+    var C = W.Capacitor, P = C && C.Plugins, FS = P && P.Filesystem, SH = P && P.Share;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform() || !FS || !SH) return null;
+    var at = 0, step = 3145728, dir = 'CACHE';
+    function b64(b) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(b); }); }
+    return (function next() {
+      if (at >= blob.size) return Promise.resolve();
+      return b64(blob.slice(at, at + step)).then(function (d) { var first = at === 0; at += step; return first ? FS.writeFile({ path: name, data: d, directory: dir }) : FS.appendFile({ path: name, data: d, directory: dir }); }).then(next);
+    })().then(function () { return FS.getUri({ path: name, directory: dir }); })
+      .then(function (u) { return SH.share({ title: name, files: [u.uri] }).catch(function (e) { if (!/cancel/i.test(String(e && e.message || e))) throw e; }); });
+  }
+  var sendBusy = false;
+  Q.sendPc = function (st) {
+    st = st || Q.pcSet; if (sendBusy) return Promise.resolve(null);
+    if (!st || !st.video || !st.samples) { toast(pcBusy ? 'PC용 ' + pcBusy + ' — 잠시만요' : 'PC로 보낼 촬영이 없습니다'); return Promise.resolve(null); }
+    sendBusy = true; toast('파일을 만드는 중…');
+    var ext = pcExt(st), o = Object.assign({}, st), name = pcBase(st) + '.stylepeek'; delete o.video; o.videoFile = 'video' + ext;
+    return zipStore([{ name: 'info.json', blob: new Blob([JSON.stringify(o)], { type: 'application/json' }) }, { name: 'video' + ext, blob: st.video }]).then(function (z) {
+      var n = nativeShare(z, name);
+      if (!n) { dl(z, name); toast('파일을 받았어요 — PC로 옮겨 주세요'); return name; }
+      return n.then(function () { return name; }, function (e) { console.warn(TAG + ' [PC용] 공유 실패 → 내려받기', e); dl(z, name); return name; });
+    }).catch(function (e) { console.warn(TAG + ' [PC용] 파일 만들기 실패', e); toast('파일을 만들지 못했어요 — 폰 저장 공간을 확인해 주세요'); return null; })
+      .then(function (r) { sendBusy = false; return r; });
+  };
   Q.exportSet = function (set) {
     set = set || (typeof state !== 'undefined' && state.shots360);
     if (!set) { toast('내보낼 360 세트가 없습니다'); return; }
@@ -1920,7 +1972,7 @@ var SHOT360 = (function () {
         pcSet.video = blob; pcSet.mime = blob.type; pcSet.videoMB = +(blob.size / 1048576).toFixed(1);
         Q.pcSet = pcSet;
         console.log(TAG + ' [PC용] 영상 ' + pcSet.videoMB + 'MB(' + blob.type + ') · 기록 ' + pf.length + '개(' + Q.pcStripDeg + '°마다 · 폰 방향 ' + pf.filter(function (f) { return f.ori; }).length + ') · 각도 기준 ' + pcSet.degFrom + ' — [PC용 영상]·[PC용 정보]');
-        toast('PC용 준비 완료 — 영상 ' + pcSet.videoMB + 'MB');
+        toast('다 찍었어요 — [PC로 보내기]를 누르세요');
         refreshRow();
         Q.savePc(pcSet).then(function () { refreshRow(); }, function (e) { console.warn(TAG + ' [PC용] 기기에 저장 못 함(용량) — 이 화면에서 바로 받으세요(새로고침하면 사라짐)', e); toast('PC용은 지금 바로 받으세요(저장 공간 부족)'); });
       });
@@ -2321,13 +2373,12 @@ var SHOT360 = (function () {
       if (set && set.frames) rowEl.appendChild(small_btn('저장된 360 세트 불러오기 (' + set.frames.length + ')', function () { Q.applySet(set); }));
       if ((typeof state !== 'undefined' && state.shots360) || (set && set.frames)) rowEl.appendChild(small_btn('내보내기', function () { Q.exportSet((typeof state !== 'undefined' && state.shots360) || set); }));
       rowEl.appendChild(small_btn('가져오기', function () { fileIn.click(); }));
-      if (pcOn()) {   // (12-22 pc360c) [PC용 영상] · [PC용 정보] — 둘 다 받아 같은 폴더에
+      if (pcOn()) {
         var addPc = function (pc) {
           if (!rowEl || (!pc && !pcBusy)) return;
-          ['pc360Btn', 'pc360Info'].forEach(function (id) { var o = document.getElementById(id); if (o) o.remove(); });
-          var lab = 'PC용 영상' + (pc && pc.videoMB ? ' (' + pc.videoMB + 'MB)' : '');
-          var b = small_btn(lab, function () { Q.exportPcVideo(Q.pcSet || pc); }); b.id = 'pc360Btn'; b.dataset.label = lab; rowEl.appendChild(b);
-          var b2 = small_btn('PC용 정보', function () { Q.exportPcInfo(Q.pcSet || pc); }); b2.id = 'pc360Info'; rowEl.appendChild(b2);
+          ['pc360Btn'].forEach(function (id) { var o = document.getElementById(id); if (o) o.remove(); });
+          var lab = 'PC로 보내기' + (pc && pc.videoMB ? ' (' + pc.videoMB + 'MB)' : '');
+          var b = small_btn(lab, function () { Q.sendPc(Q.pcSet || pc); }); b.id = 'pc360Btn'; b.dataset.label = lab; rowEl.appendChild(b);   // (2027-01-02 bundle) 영상·정보 두 버튼 → 하나
           setPcBtn();
         };
         if (Q.pcSet || pcBusy) addPc(Q.pcSet); else Q.loadPc().then(function (pc) { if (pc && pc.samples) addPc(pc); });
