@@ -2272,8 +2272,12 @@ var SHOT360 = (function () {
     info = el('div', 'position:absolute;left:10px;right:124px;top:10px;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.55);color:#f3eadf;font:600 13px/1.4 system-ui,sans-serif;',
       '카메라를 여는 중…');
     var tip = el('div', 'position:absolute;left:10px;right:10px;bottom:10px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.45);color:#cfc5b8;font:12px/1.4 system-ui,sans-serif;',
-      '20초쯤 걸쳐 한 바퀴 + 30° · 손님은 고개와 머리카락을 움직이지 않습니다 · 출발점을 지나 링이 꽉 차면 [끝내기]');
-    stage.appendChild(vid); stage.appendChild(ovalOuter); stage.appendChild(oval); stage.appendChild(ringWrap); stage.appendChild(info); stage.appendChild(tip);
+      '한 바퀴에 20초쯤 걸리게 천천히');
+    if (overOn()) tip.appendChild(el('div', 'margin-top:2px;', '여기는 한 바퀴가 390도예요. 혹시라도 덜 찍으면 안 되니까요'));   // (2027-01-02) 사용자: 한 바퀴를 완전히 닫아야 해서
+    /* (2027-01-02 objline) 물건용 밑선 — 사용자: "아랫단에 줄을 하나 그어서, 물체를 찍을 때 이 라인에 맞춰서" · 위아래 흔들림을 줄임. 끄기 SHOT360.objLine=false */
+    var objLine = el('div', 'position:absolute;left:8%;right:8%;top:74%;height:0;border-top:3px solid rgba(255,214,170,.95);filter:drop-shadow(0 0 2px rgba(0,0,0,.7));pointer-events:none;');
+    if (Q.objLine === false) objLine.style.display = 'none'; else tip.appendChild(el('div', 'margin-top:2px;color:#ffd6aa;', '물건은 밑면을 선에 맞추고, 화면의 절반 이상 차게 찍는 게 좋아요'));
+    stage.appendChild(vid); stage.appendChild(ovalOuter); stage.appendChild(oval); stage.appendChild(objLine); stage.appendChild(ringWrap); stage.appendChild(info); stage.appendChild(tip);
     var bar = el('div', 'display:flex;gap:8px;padding:10px;background:#15110d;flex-wrap:wrap;');
     btnStart = btn('시작', true, function () { if (running) finish(); else start(); });   // (2026-10-25) 시작 ↔ 끝내기
     btnManual = btn('수동 찍기', false, manualShot); btnManual.style.display = 'none';
