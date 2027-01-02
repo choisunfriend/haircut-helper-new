@@ -91,6 +91,15 @@ function salonL(ko, en) { try { return typeof uiLang !== 'undefined' && uiLang =
     let spec;
     try { spec = cleanSpec(d.spec); } catch (e) { return reply(ev, { id: rawId, ok: false, error: salonL('스타일 스펙을 읽지 못했어요: ', 'Could not read the style: ') + e.message }); }
 
+    // (2027-01-02) spec.wear = { kind: 'hat' | 'pin', id } — 헤어는 그대로 두고 그 물건만 착용 (34-hat-3d.js)
+    if (spec.wear) {
+      const okWear = typeof WEAR !== 'undefined' && WEAR.fromMap(spec.wear);
+      if (!okWear) return reply(ev, { id: rawId, ok: false, error: salonL('이 물건은 아직 입어 볼 수 없어요', 'This item cannot be tried on yet') });
+      if (SALON_BRIDGE.closeAfterApply) closeShopPanel();
+      toast(salonL('착용했어요 — 위쪽 단추로 옮기고 돌릴 수 있어요', 'Applied — use the buttons at the top to move and turn it'));
+      return reply(ev, { id: rawId, ok: true });
+    }
+
     const salonName = d.salon && typeof d.salon.name === 'string' ? d.salon.name.slice(0, 80) : '';
     const styleName = typeof d.name === 'string' ? d.name.slice(0, 80) : (spec.name || salonL('미용실 스타일', 'Salon style'));
     spec.name = salonName ? salonName + ' · ' + styleName : styleName;

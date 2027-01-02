@@ -344,41 +344,14 @@
   HP.showRoots = showRoots;
 
 
-  /* ── 3D 화면 UI: 핀 고르기 + 좌/우 ─────────────────────────────────── */
-  function buildUI() {
-    var vp = document.getElementById('model3dViewport');
-    if (!vp || document.getElementById('hairpinBar')) return;
-    var bar = document.createElement('div');
-    bar.id = 'hairpinBar';
-    bar.style.cssText = 'position:absolute;left:8px;top:60px;z-index:5;display:flex;gap:6px;flex-wrap:wrap;align-items:center;' +
-      'font:600 12px/1 system-ui,sans-serif';
-    function chip(label, on, fn) {
-      var b = document.createElement('button');
-      b.type = 'button'; b.textContent = label;
-      b.style.cssText = 'padding:7px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.18);cursor:pointer;' +
-        (on ? 'background:#D4924A;color:#1b1206;border-color:#D4924A;' : 'background:rgba(20,16,12,.72);color:#f3eadf;');
-      b.onclick = fn; return b;
-    }
-    function render() {
-      bar.innerHTML = '';
-      var lab = document.createElement('span');
-      lab.textContent = 'Hair pin'; lab.style.cssText = 'color:#f3eadf;background:rgba(20,16,12,.72);padding:7px 8px;border-radius:6px;';
-      bar.appendChild(lab);
-      CATALOG.forEach(function (c) {
-        bar.appendChild(chip(c.name, HP.id === c.id, function () { HP.id = c.id; render(); placePin(); }));
-      });
-      if (HP.id !== 'none') {
-        bar.appendChild(chip(HP.side > 0 ? 'Side ◐' : 'Side ◑', false, function () { flipSide(); render(); placePin(); }));
-        bar.appendChild(chip('Turn ↻', false, function () { turnPin(); placePin(); }));
-        bar.appendChild(chip('Reset', false, function () { HP.dir = HP.along = null; placePin(); }));
-      }
-      bar.appendChild(chip(HP.seams ? 'Seams ✓' : 'Seams', HP.seams, function () { HP.seams = !HP.seams; render(); showSeams(); }));
-      bar.appendChild(chip(HP.roots ? 'Roots ✓' : 'Roots', HP.roots, function () { HP.roots = !HP.roots; render(); showSeams(); showRoots(); }));
-    }
-    render();
-    vp.appendChild(bar);
-    bindDrag(vp);
-  }
+  /* ── 바깥 창구 (2027-01-02) ─ 고르기는 「맵에서 고르기」(35), 옮기기·돌리기 단추는 34의 착용 줄.
+   * 진단(Seams·Roots)은 콘솔에서: HAIRPIN.seams=true;HAIRPIN.showSeams() · HAIRPIN.roots=true;HAIRPIN.showRoots() */
+  HP.has = function (id) { return id === 'none' || CATALOG.some(function (c) { return c.id === id; }); };
+  HP.wear = function (id) { if (!HP.has(id)) return false; if (HP.id !== id) HP.dir = HP.along = null; HP.id = id; placePin(); return true; };
+  HP.flip = function () { flipSide(); placePin(); };
+  HP.turn = function () { turnPin(); placePin(); };
+  HP.reset = function () { HP.dir = HP.along = null; placePin(); };
+  function buildUI() { var vp = document.getElementById('model3dViewport'); if (vp) bindDrag(vp); }
 
   // 3D 화면을 만들 때마다(헤드그룹이 비워짐) 다시 붙임
   var setup = G.setupModel3DScreenBase;   // 바깥 setupModel3DScreen(18)은 폰 다이어트 단계 — 헤어핀은 원래 화면 만들기에 붙음
