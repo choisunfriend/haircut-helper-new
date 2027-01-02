@@ -110,7 +110,7 @@
     '카메라를 여는 중…': 'Opening the camera…',
     '손님 정면에 서서 [시작]을 누르세요. 폰은 세워서 머리를 향하게.': 'Stand in front of the client and press [Start]. Hold the phone upright, pointed at the head.',
     '15~20초에 걸쳐 한 바퀴 · 손님은 고개와 머리카락을 움직이지 않습니다 · 출발점으로 돌아오면 [완료]': 'One full circle in 15–20 seconds · the client keeps head and hair still · press [Done] when you are back at the start',
-    '한 바퀴에 20초쯤 걸리게 천천히': 'Go slowly, about 20 seconds per circle',
+    'PC로 보내기': 'Send to PC', '다 찍었어요 — [PC로 보내기]를 누르세요': 'All done. Tap [Send to PC]', '파일을 만드는 중…': 'Preparing the file…', '파일을 받았어요 — PC로 옮겨 주세요': 'File saved. Move it to your PC', 'PC로 보낼 촬영이 없습니다': 'Nothing to send to the PC yet', 'PC로 보내기 (': 'Send to PC (', '파일을 만들지 못했어요 — 폰 저장 공간을 확인해 주세요': 'Couldn’t create the file. Check your phone’s storage', '한 바퀴에 20초쯤 걸리게 천천히': 'Go slowly, about 20 seconds per circle',
     '여기는 한 바퀴가 390도예요. 혹시라도 덜 찍으면 안 되니까요': 'Here, one full circle is 390°, so that nothing gets missed',
     '물건은 밑면을 선에 맞추고, 화면의 절반 이상 차게 찍는 게 좋아요': 'For objects, keep the base on the line and fill at least half the screen',
     '너무 빨라요 — 천천히 도세요': 'Too fast — walk around slowly',
